@@ -203,6 +203,98 @@ test("a change during a sort is sorted after it", async () => {
   expect(sorts.map((s) => s.version)).toEqual([v0 + 1, v0 + 2]);
 });
 
+// Splats are sorted by their distance from the camera unless sortRadial is
+// off, and that distance is the same wherever the camera looks.
+test("a camera that turns in place is not generated or sorted again", async () => {
+  const mesh = splatGenerator(64);
+  const { spark, camera, sorts, frame, finishSorts } = await setup(mesh);
+  const generated = spark.current;
+
+  camera.rotation.y = 1;
+  await frame();
+  await finishSorts();
+
+  expect(spark.current).toBe(generated);
+  expect(sorts).toEqual([]);
+});
+
+test("with directional sorting, a camera that turns in place is sorted again", async () => {
+  const mesh = splatGenerator(64);
+  const { spark, camera, sorts, frame, finishSorts } = await setup(mesh);
+  spark.sortRadial = false;
+  const generated = spark.current;
+
+  camera.rotation.y = 1;
+  await frame();
+  await finishSorts();
+
+  expect(spark.current).not.toBe(generated);
+  expect(sorts).toHaveLength(1);
+});
+
+describe("a mesh with view-dependent color", () => {
+  async function setupSh() {
+    const numSplats = 4;
+    const mesh = new SplatMesh({
+      packedSplats: new PackedSplats({
+        packedArray: new Uint32Array(computeMaxSplats(numSplats) * 4),
+        numSplats,
+        extra: { sh1: new Uint32Array(numSplats * 2) },
+      }),
+    });
+    await mesh.initialized;
+    mesh.position.set(1, 2, 3);
+    mesh.rotation.set(0.1, 0.2, 0.3);
+    return { mesh, ...(await setup(mesh)) };
+  }
+
+  // Its color depends on where the camera is, not on where it looks.
+  test("is not generated or sorted again when the camera turns in place", async () => {
+    const { mesh, spark, camera, sorts, frame, finishSorts } = await setupSh();
+    expect(mesh.packedSplats?.hasRgbDir()).toBe(true);
+    const generated = spark.current;
+    const version = mesh.version;
+
+    camera.rotation.set(0.3, 1, -0.2);
+    await frame();
+    await finishSorts();
+
+    expect(mesh.version).toBe(version);
+    expect(spark.current).toBe(generated);
+    expect(sorts).toEqual([]);
+  });
+
+  test("is generated and sorted again when the camera moves", async () => {
+    const { mesh, spark, camera, sorts, frame, finishSorts } = await setupSh();
+    const generated = spark.current;
+    const version = mesh.version;
+
+    // Too short a move to ask for a new sort by itself.
+    camera.position.x += 1e-4;
+    await frame();
+    await finishSorts();
+
+    expect(mesh.version).toBe(version + 1);
+    expect(spark.current).not.toBe(generated);
+    expect(sorts).toHaveLength(1);
+  });
+
+  // enableViewToObject promises modifiers the whole view transform.
+  test("is generated again on a turn when enableViewToObject is set", async () => {
+    const { mesh, spark, camera, frame, finishSorts } = await setupSh();
+    mesh.enableViewToObject = true;
+    const generated = spark.current;
+    const version = mesh.version;
+
+    camera.rotation.y = 1;
+    await frame();
+    await finishSorts();
+
+    expect(mesh.version).toBe(version + 1);
+    expect(spark.current).not.toBe(generated);
+  });
+});
+
 test("a WebXR eye is sized by its viewport, not the shared render target", async () => {
   const { spark, camera, frame } = await setup();
   vi.spyOn(stubRenderer, "getRenderTarget").mockReturnValue({
@@ -312,6 +404,20 @@ test("a small change in the camera projection does not rerun LoD", async () => {
   await frame();
 
   expect(spark.lastLod).toBe(lastLod);
+});
+
+// A turn in place generates nothing new, and LoD must still follow it.
+test("LoD follows a camera that turns in place", async () => {
+  const { spark, camera, frame } = await setupLod();
+  await frame();
+  await frame();
+  const generated = spark.current;
+
+  camera.rotation.y = 1;
+  await frame();
+
+  expect(spark.current).toBe(generated);
+  expect(spark.lastLod?.quat.angleTo(camera.quaternion)).toBeCloseTo(0);
 });
 
 test("lodMeshes to exclude a SplatMesh that has lodSplats with 0 splats", async () => {

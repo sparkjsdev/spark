@@ -917,11 +917,16 @@ export class SplatMesh extends SplatGenerator {
       );
       const worldToObject = objectToWorld.invert();
       const viewToObjectMatrix = worldToObject.multiply(viewToWorld);
+      const viewOrigin = this.context.viewToObject.translate.value;
+      const lastViewOrigin = viewOrigin.clone();
       if (
         this.context.viewToObject.updateFromMatrix(viewToObjectMatrix) &&
-        (this.enableViewToObject || this.context.splats.hasRgbDir())
+        // View-dependent spherical harmonics read only the view origin, so
+        // they are unchanged while the camera turns in place.
+        (this.enableViewToObject ||
+          (this.context.splats.hasRgbDir() &&
+            !viewOrigin.equals(lastViewOrigin)))
       ) {
-        // Only trigger update if we have view-dependent spherical harmonics
         updated = true;
       }
     } else {
@@ -945,11 +950,14 @@ export class SplatMesh extends SplatGenerator {
 
       const worldToObject = this.matrixWorld.clone().invert();
       const viewToObjectMatrix = worldToObject.multiply(viewToWorld);
+      const viewOrigin = this.context.covViewToObject.offset.value;
+      const lastViewOrigin = viewOrigin.clone();
       if (
         this.context.covViewToObject.updateFromMatrix(viewToObjectMatrix) &&
-        (this.enableViewToObject || this.context.splats.hasRgbDir())
+        (this.enableViewToObject ||
+          (this.context.splats.hasRgbDir() &&
+            !viewOrigin.equals(lastViewOrigin)))
       ) {
-        // Only trigger update if we have view-dependent spherical harmonics
         updated = true;
       }
     }
