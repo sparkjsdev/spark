@@ -3,7 +3,7 @@ const DEPTH_SIZE_F16: usize = DEPTH_INFINITY_F16 as usize + 1;
 
 #[derive(Default)]
 pub struct SortBuffers {
-    pub readback: Vec<u16>,
+    pub readback: Vec<u32>,
     pub ordering: Vec<u32>,
     pub buckets: Vec<u32>,
 }
@@ -32,7 +32,7 @@ pub fn sort_internal(buffers: &mut SortBuffers, num_splats: usize) -> Result<u32
 
     // Count the number of splats in each bucket
     for &metric in readback.iter() {
-        if (metric as u32) < DEPTH_INFINITY_F16 {
+        if metric < DEPTH_INFINITY_F16 {
             buckets[metric as usize] += 1;
         }
     }
@@ -47,7 +47,7 @@ pub fn sort_internal(buffers: &mut SortBuffers, num_splats: usize) -> Result<u32
 
     // Write out splat indices at the right location using bucket offsets
     for (index, &metric) in readback.iter().enumerate() {
-        if (metric as u32) < DEPTH_INFINITY_F16 {
+        if metric < DEPTH_INFINITY_F16 {
             ordering[buckets[metric as usize] as usize] = index as u32;
             buckets[metric as usize] += 1;
         }
