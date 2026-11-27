@@ -525,6 +525,19 @@ vec4 floatToVec4(float f) {
     return uintToVec4(u32);
 }
 
+vec2 uintToVec2(uint u16) {
+    uvec2 bytes = uvec2(
+        u16 & 0xFFu,
+        (u16 >> 8u) & 0xFFu
+    );
+    return vec2(bytes) / 255.0;
+}
+
+vec2 floatToVec2(float f) {
+    uint u16 = packHalf2x16(vec2(f, 0.0));
+    return uintToVec2(u16);
+}
+
 vec3 debugColorHue(uint i) {
     // Golden ratio conjugate; spreads hues evenly
     float hue = fract(float(i) * 0.61803398875);
