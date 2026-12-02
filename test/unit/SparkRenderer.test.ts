@@ -8,19 +8,34 @@ import { Dyno, dynoBlock } from "../../src/dyno/base";
 import { Gsplat } from "../../src/dyno/splats";
 import { computeMaxSplats } from "../../src/utils";
 
+const stubRendererProperties = new WeakMap();
 const stubRenderer = {
   info: { render: { frame: 0 } },
   xr: { enabled: false, isPresenting: false },
-  getContext: () => ({ getExtension: () => null }),
+  getContext: () => ({
+    getExtension: () => null,
+    getParameter: () => null,
+    bindBuffer: () => null,
+    pixelStorei: () => null,
+    texSubImage2D: () => null,
+  }),
   getRenderTarget: () => null,
   getActiveCubeFace: () => 0,
   getActiveMipmapLevel: () => 0,
+  initTexture: (texture: THREE.Texture) => {
+    stubRendererProperties.set(texture, { __webglTexture: 1 });
+  },
   setRenderTarget: () => {},
   getDrawingBufferSize: (size: THREE.Vector2) => size.set(1, 1),
   getCurrentViewport: (viewport: THREE.Vector4) => viewport.set(0, 0, 1, 1),
   readRenderTargetPixelsAsync: async () => {},
+  state: {
+    activeTexture: () => null,
+    bindTexture: () => null,
+    unbindTexture: () => null,
+  },
   render: () => {},
-  properties: new WeakMap(),
+  properties: stubRendererProperties,
 } as unknown as THREE.WebGLRenderer;
 
 function splatGenerator(numSplats: number) {
