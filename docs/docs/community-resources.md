@@ -14,3 +14,7 @@ Spark can be used alongside or within React for declarative scene management, dy
 - [`spark-react-r3f`](https://github.com/sparkjsdev/spark-react-r3f): Use Spark declaratively in React with [React Three Fiber](https://r3f.docs.pmnd.rs).
 - [`spark-react-router`](https://github.com/sparkjsdev/spark-react-router): An example of using Spark and React Three Fiber with [React Router](https://reactrouter.com) v7 framework mode with SSR.
 - [`spark-react-nextjs`](https://github.com/sparkjsdev/spark-react-nextjs): An example of using Spark and React Three Fiber with Next.js App Router.
+
+## Extensions
+
+- [`spark-shadow`](https://github.com/hh-hang/spark-shadow) - Real-time Gaussian self-shadowing and bidirectional shadows between splats and meshes without proxy meshes.
