@@ -1098,6 +1098,32 @@ export class SparkRenderer extends THREE.Mesh {
     this.sortDirty = false;
     this.lastSortTime = now;
 
+    try {
+      await this.sortCurrent();
+    } catch (error) {
+      // Ask for this sort again: nothing else would start it.
+      this.sortDirty = true;
+      if (this.sortWorker?.trapped) {
+        // A trap leaves the WebAssembly instance unusable
+        this.sortWorker.dispose();
+        this.sortWorker = null;
+      }
+      throw error;
+    } finally {
+      // A readback or worker call that fails must not keep the lock: no sort
+      // would start again, and updates that change the mapping wait for it.
+      this.sorting = false;
+    }
+
+    if (this.isDisposed) {
+      return;
+    }
+    this.setDirty();
+
+    this.driveSort().catch((error) => this.dropErrorIfDisposed(error));
+  }
+
+  private async sortCurrent() {
     if (this.readPause > 0) {
       await new Promise((resolve) => setTimeout(resolve, this.readPause));
     }
@@ -1199,10 +1225,6 @@ export class SparkRenderer extends THREE.Mesh {
         this.display = this.current;
       }
     }
-    this.sorting = false;
-    this.setDirty();
-
-    this.driveSort().catch((error) => this.dropErrorIfDisposed(error));
   }
 
   private ensureLodWorker() {
