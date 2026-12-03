@@ -1177,16 +1177,18 @@ export class SparkRenderer extends THREE.Mesh {
     } else {
       const renderer = this.renderer;
       if (!renderer.properties.has(this.orderingTexture)) {
-        this.orderingTexture.needsUpdate = true;
-      } else {
-        uploadU32DataTextureRows(
-          renderer,
-          this.orderingTexture,
-          4096,
-          rows,
-          result.ordering,
-        );
+        // The ordering texture hasn't been uploaded to the GPU yet.
+        // Initialize it but skip upload of stale data by setting dataReady false.
+        this.orderingTexture.source.dataReady = false;
+        renderer.initTexture(this.orderingTexture);
       }
+      uploadU32DataTextureRows(
+        renderer,
+        this.orderingTexture,
+        4096,
+        rows,
+        result.ordering,
+      );
     }
 
     // console.log(`Sorted (${this.minSortIntervalMs}) ${numSplats} splats in ${(performance.now() - now).toFixed(0)} ms`);
