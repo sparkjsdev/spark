@@ -969,9 +969,11 @@ export class SparkRenderer extends THREE.Mesh {
     const center = camera.getWorldPosition(new THREE.Vector3());
     const dir = camera.getWorldDirection(new THREE.Vector3());
 
+    // Radial distance from the camera does not depend on where it looks, so
+    // turning in place only calls for a new sort under directional sorting.
     const viewChanged =
       center.distanceTo(this.sortedCenter) > 0.001 ||
-      dir.dot(this.sortedDir) < 0.999;
+      (!(this.sortRadial ?? true) && dir.dot(this.sortedDir) < 0.999);
 
     const next = this.accumulators.pop();
     if (!next) {
@@ -1256,7 +1258,8 @@ export class SparkRenderer extends THREE.Mesh {
 
     const viewPos = new THREE.Vector3();
     const viewQuat = new THREE.Quaternion();
-    this.current.viewToWorld.decompose(viewPos, viewQuat, new THREE.Vector3());
+    // The generated splats can be older than the camera when it only turned.
+    camera.matrixWorld.decompose(viewPos, viewQuat, new THREE.Vector3());
 
     if (this.lodPosOverride) {
       viewPos.copy(this.lodPosOverride);
