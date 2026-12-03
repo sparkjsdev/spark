@@ -146,9 +146,9 @@ pub fn sort32_internal(
         }};
     }
 
-    let mut chunks = keys.chunks_exact(8);
+    let (chunks, remainder) = keys.as_chunks::<8>();
 
-    for chunk in chunks.by_ref() {
+    for chunk in chunks {
         tick!(chunk[0]);
         tick!(chunk[1]);
         tick!(chunk[2]);
@@ -159,7 +159,7 @@ pub fn sort32_internal(
         tick!(chunk[7]);
     }
 
-    for &k in chunks.remainder() {
+    for &k in remainder {
         tick!(k);
     }
 
@@ -187,10 +187,10 @@ pub fn sort32_internal(
         }};
     }
 
-    let mut chunks = keys.chunks_exact(8);
+    let (chunks, remainder) = keys.as_chunks::<8>();
     let mut i = 0;
 
-    for chunk in chunks.by_ref() {
+    for chunk in chunks {
         place!(chunk[0], i);
         place!(chunk[1], i + 1);
         place!(chunk[2], i + 2);
@@ -203,7 +203,7 @@ pub fn sort32_internal(
         i += 8;
     }
 
-    for &k in chunks.remainder() {
+    for &k in remainder {
         place!(k, i);
         i += 1;
     }
@@ -225,9 +225,9 @@ pub fn sort32_internal(
         }};
     }
 
-    let mut chunks = scratch[..active_splats as usize].chunks_exact(8);
+    let (chunks, remainder) = scratch[..active_splats as usize].as_chunks::<8>();
 
-    for chunk in chunks.by_ref() {
+    for chunk in chunks {
         place2!(chunk[0]);
         place2!(chunk[1]);
         place2!(chunk[2]);
@@ -238,7 +238,7 @@ pub fn sort32_internal(
         place2!(chunk[7]);
     }
 
-    for &inv_idx in chunks.remainder() {
+    for &inv_idx in remainder {
         place2!(inv_idx);
     }
 

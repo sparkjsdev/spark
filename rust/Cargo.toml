@@ -7,7 +7,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-rust-version = "1.82"
+rust-version = "1.89"
 edition = "2021"
 license = "MIT"
 authors = ["World Labs Technologies"]
@@ -22,7 +22,6 @@ half = { version = "2.6.0", features = ["std"] }
 itertools = "0.14.0"
 js-sys = "0.3.77"
 ordered-float = "5.1.0"
-ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
 serde-wasm-bindgen = "0.6.5"
@@ -30,6 +29,7 @@ smallvec = "1.15.1"
 wasm-bindgen = "0.2.100"
 web-sys = { version = "0.3.77", features = ["console"] }
 zip = { version = "7.0.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zrip = { version = "0.8.31", default-features = false, features = ["std", "simd"] }
 image = { version = "0.25.9", default-features = false, features = ["png", "webp"] }
 hnsw = "0.11.0"
 rand_pcg = "0.3.1"
