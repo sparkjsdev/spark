@@ -80,7 +80,7 @@ function sortSplats16({
   ordering,
 }: {
   numSplats: number;
-  readback: Uint16Array<ArrayBuffer>;
+  readback: Uint32Array<ArrayBuffer>;
   ordering: Uint32Array<ArrayBuffer>;
 }) {
   const activeSplats = sort_splats(numSplats, readback, ordering);
