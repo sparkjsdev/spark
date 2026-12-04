@@ -61,6 +61,7 @@ export class SplatAccumulator {
   viewToWorld = new THREE.Matrix4();
   viewOrigin = new THREE.Vector3();
   viewDirection = new THREE.Vector3();
+  sortRadial = true;
   static viewCenterUniform = new DynoVec3({ value: new THREE.Vector3() });
   static viewDirUniform = new DynoVec3({ value: new THREE.Vector3() });
   static sortRadialUniform = new DynoBool({ value: true });
@@ -463,6 +464,7 @@ export class SplatAccumulator {
     SplatAccumulator.viewCenterUniform.value.copy(this.viewOrigin);
     SplatAccumulator.viewDirUniform.value.copy(this.viewDirection);
     SplatAccumulator.sortRadialUniform.value = sortRadial;
+    this.sortRadial = sortRadial;
 
     this.time = timer.getElapsed();
     this.deltaTime = timer.getDelta();
