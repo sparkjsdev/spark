@@ -18,3 +18,7 @@ Spark can be used alongside or within React for declarative scene management, dy
 ## Extensions
 
 - [`spark-shadow`](https://github.com/hh-hang/spark-shadow) - Real-time Gaussian self-shadowing and bidirectional shadows between splats and meshes without proxy meshes.
+
+## Interactive World Examples
+
+- [Three.js Gaussian splat world examples](https://play.mint.gg/threejs-examples/gaussian-splat-worlds): Three interactive examples with source code showing how to stream RAD splats with Spark, pair them with GLB collision meshes, and decide when navigation can start.
