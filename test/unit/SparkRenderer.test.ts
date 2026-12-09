@@ -218,6 +218,27 @@ test("a change during a sort is sorted after it", async () => {
   expect(sorts.map((s) => s.version)).toEqual([v0 + 1, v0 + 2]);
 });
 
+// Radial and linear sorts order splats differently, so switching sortRadial
+// must sort again even when the camera does not move.
+test("changing sortRadial with a still camera sorts again", async () => {
+  const mesh = splatGenerator(64);
+  const { spark, sorts, frame, finishSorts } = await setup(mesh);
+
+  await frame();
+  await finishSorts();
+  expect(sorts).toHaveLength(0);
+
+  spark.sortRadial = false;
+  await frame();
+  await finishSorts();
+  expect(sorts).toHaveLength(1);
+
+  spark.sortRadial = true;
+  await frame();
+  await finishSorts();
+  expect(sorts).toHaveLength(2);
+});
+
 test("a WebXR eye is sized by its viewport, not the shared render target", async () => {
   const { spark, camera, frame } = await setup();
   vi.spyOn(stubRenderer, "getRenderTarget").mockReturnValue({
