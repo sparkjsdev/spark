@@ -158,6 +158,11 @@ export interface SparkRendererOptions {
    */
   sortRadial?: boolean;
   /**
+   * The bit precision for the depth metric used for sorting. Either 16 or 32 for
+   * float16 and float32 respectively.
+   */
+  sortPrecision?: 16 | 32;
+  /**
    * Minimum interval between sort calls in milliseconds.
    * @default 0
    */
@@ -344,8 +349,8 @@ export class SparkRenderer extends THREE.Mesh {
   maxStdDev: number;
   minPixelRadius: number;
   maxPixelRadius: number;
-  accumExtSplats: boolean;
-  covSplats: boolean;
+  readonly accumExtSplats: boolean;
+  readonly covSplats: boolean;
   minAlpha: number;
   enable2DGS: boolean;
   // enableRayEval: boolean;
@@ -358,6 +363,7 @@ export class SparkRenderer extends THREE.Mesh {
   focalAdjustment: number;
 
   sortRadial: boolean;
+  sortPrecision: 16 | 32;
   minSortIntervalMs: number;
 
   readonly timer: THREE.Timer;
@@ -373,7 +379,7 @@ export class SparkRenderer extends THREE.Mesh {
 
   display: SplatAccumulator;
   current: SplatAccumulator;
-  accumulators: SplatAccumulator[] = [];
+  readonly accumulators: SplatAccumulator[] = [];
 
   private isDisposed = false;
 
@@ -538,6 +544,7 @@ export class SparkRenderer extends THREE.Mesh {
     this.focalAdjustment = options.focalAdjustment ?? 1.0;
 
     this.sortRadial = options.sortRadial ?? true;
+    this.sortPrecision = options.sortPrecision ?? 32;
     this.minSortIntervalMs = options.minSortIntervalMs ?? 0;
 
     this.enableLod = options.enableLod ?? true;
@@ -991,6 +998,7 @@ export class SparkRenderer extends THREE.Mesh {
         timer: this.timer,
         camera,
         sortRadial: this.sortRadial ?? true,
+        sortPrecision: this.sortPrecision,
         renderSize: this.renderSize,
         previous: this.current,
         lodInstances: this.enableLod ? this.lodInstances : undefined,
@@ -1137,11 +1145,14 @@ export class SparkRenderer extends THREE.Mesh {
     if (!this.sortWorker) {
       this.sortWorker = new SplatWorker();
     }
-    const result = await this.sortWorker.call("sortSplats32", {
-      numSplats,
-      readback,
-      ordering,
-    });
+    const result = await this.sortWorker.call(
+      this.sortPrecision === 32 ? "sortSplats32" : "sortSplats16",
+      {
+        numSplats,
+        readback,
+        ordering,
+      },
+    );
 
     if (this.sortDelay > 0) {
       await new Promise((resolve) => setTimeout(resolve, this.sortDelay));

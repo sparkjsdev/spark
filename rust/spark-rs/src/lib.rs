@@ -1,6 +1,6 @@
 
 use std::cell::RefCell;
-use js_sys::{Array, Float32Array, Object, Reflect, Uint8Array, Uint16Array, Uint32Array};
+use js_sys::{Array, Float32Array, Object, Reflect, Uint8Array, Uint32Array};
 use spark_lib::decoder::{ChunkReceiver, MultiDecoder, SplatEncoding, SplatFileType, SplatGetter};
 #[cfg(all(feature = "spz", feature = "gsplat"))]
 use spark_lib::spz::SpzEncoder;
@@ -65,7 +65,7 @@ macro_rules! stub_fn {
 
 #[wasm_bindgen]
 pub fn sort_splats(
-    num_splats: u32, readback: Uint16Array, ordering: Uint32Array,
+    num_splats: u32, readback: Uint32Array, ordering: Uint32Array,
 ) -> u32 {
     let max_splats = readback.length() as usize;
 
