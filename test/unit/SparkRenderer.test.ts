@@ -182,6 +182,48 @@ test("a mesh hidden during a sort is sorted next", async () => {
   expect(sorts.map((s) => s.mappingVersion)).toEqual([m0, m0 + 1]);
 });
 
+// A sort that fails reports its error, and the next frame sorts again.
+test("a sort that fails is asked for again on the next frame", async () => {
+  const mesh = splatGenerator(64);
+  const { spark, camera, sorts, frame, finishSorts } = await setup(mesh);
+  const scene = spark.parent as THREE.Scene;
+  const worker = spark.sortWorker as unknown as { call: unknown };
+  const call = worker.call;
+  worker.call = () => Promise.reject(new Error("sort failed"));
+
+  camera.position.x += 1;
+  await expect(spark.update({ scene, camera })).rejects.toThrow("sort failed");
+  expect(spark.sorting).toBe(false);
+
+  worker.call = call;
+  await frame();
+  await finishSorts();
+  expect(sorts).toHaveLength(1);
+});
+
+// A trap leaves the worker's WebAssembly instance unusable, so the sort that
+// follows needs a new worker.
+test("a sort worker that trapped is not used again", async () => {
+  const mesh = splatGenerator(64);
+  const { spark, camera } = await setup(mesh);
+  const scene = spark.parent as THREE.Scene;
+  const worker = {
+    trapped: false,
+    call() {
+      worker.trapped = true;
+      return Promise.reject(new Error("unreachable"));
+    },
+    dispose: vi.fn(),
+  };
+  spark.sortWorker = worker as unknown as typeof spark.sortWorker;
+
+  camera.position.x += 1;
+  await expect(spark.update({ scene, camera })).rejects.toThrow("unreachable");
+
+  expect(worker.dispose).toHaveBeenCalledOnce();
+  expect(spark.sortWorker).toBeNull();
+});
+
 // Hiding and showing a mesh during a sort must not lose the sort that a
 // content change asked for. The camera stays still, as a move would ask again.
 test("with a still camera, a mapping that changes back during a sort keeps its sort", async () => {
