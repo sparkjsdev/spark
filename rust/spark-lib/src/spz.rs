@@ -11,6 +11,7 @@ pub const SPZ_MAGIC: u32 = 0x5053474e; // "NGSP"
 #[allow(clippy::excessive_precision)]
 const SH_C0: f32 = 0.28209479177387814;
 const MAX_SPLAT_CHUNK: usize = 65536;
+const V4_DECODE_CHUNK: usize = 1 << 20; // decoded bytes per ZSTD decode call
 const NGSP_HEADER_SIZE: usize = 32;
 const TOC_ENTRY_SIZE: usize = 16; // [u64 compressedSize LE][u64 uncompressedSize LE]
 
@@ -45,10 +46,17 @@ struct V4HeaderInfo {
 enum V4Stage {
     NeedHeader,
     NeedToc(V4HeaderInfo),
-    NeedStreams {
-        header: V4HeaderInfo,
-        compressed_offsets: Vec<(usize, usize)>, // (offset, size) per stream
-        total_size: usize,                       // total file size required (toc_end + sum of stream sizes)
+    /// Decoding the ZSTD streams in file order as their bytes arrive. Each
+    /// decoded piece goes through the section state machine at once, so the
+    /// decoded streams are never held whole, and `compressed` keeps only the
+    /// bytes not yet fed to the decoder.
+    Streams {
+        streams: Vec<(usize, usize)>, // (file offset, size) per stream
+        next: usize,                  // index of the stream being decoded
+        pos: usize,                   // file offset of the next byte to decode
+        base: usize,                  // file offset of compressed[0]
+        out: Vec<u8>,                 // output of one decode call
+        zstd: zrip::push::PushDecoder,
     },
     Done,
 }
@@ -149,6 +157,7 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                     // Either already finished or an error left us in a terminal
                     // state; restore Done and exit. `self.done` distinguishes
                     // success from a half-finished error path.
+                    self.compressed.clear();
                     self.v4_stage = V4Stage::Done;
                     return Ok(());
                 }
@@ -166,36 +175,7 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                         self.v4_stage = V4Stage::NeedToc(header);
                         return Ok(());
                     }
-                    let (compressed_offsets, total_size) = walk_v4_toc(&self.compressed, &header)?;
-                    self.v4_stage = V4Stage::NeedStreams {
-                        header,
-                        compressed_offsets,
-                        total_size,
-                    };
-                    // fall through to next iteration to attempt stream decompression
-                }
-                V4Stage::NeedStreams {
-                    header,
-                    compressed_offsets,
-                    total_size,
-                } => {
-                    if self.compressed.len() < total_size {
-                        self.v4_stage = V4Stage::NeedStreams {
-                            header,
-                            compressed_offsets,
-                            total_size,
-                        };
-                        return Ok(());
-                    }
-                    // All bytes present; ZSTD-decompress every stream into
-                    // self.buffer, then run the existing section state machine.
-                    self.buffer.clear();
-                    let mut zstd = zrip::DecompressContext::new();
-                    for (offset, size) in &compressed_offsets {
-                        let compressed = &self.compressed[*offset..*offset + *size];
-                        zstd.decompress_frame_into(compressed, &mut self.buffer, usize::MAX)
-                            .map_err(|e| anyhow::anyhow!("SPZ v4 ZSTD decompress failed: {}", e))?;
-                    }
+                    let streams = walk_v4_toc(&self.compressed, &header)?;
                     self.init_state(
                         header.version,
                         header.num_splats,
@@ -203,9 +183,71 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                         header.fractional_bits,
                         header.flags,
                     )?;
-                    self.poll_sections()?;
-                    self.v4_stage = V4Stage::Done;
-                    self.done = true;
+                    self.buffer.clear();
+                    self.v4_stage = V4Stage::Streams {
+                        streams,
+                        next: 0,
+                        pos: header.toc_end,
+                        base: 0,
+                        out: vec![0; V4_DECODE_CHUNK],
+                        zstd: zrip::push::PushDecoder::new(),
+                    };
+                    // fall through to next iteration to decode the streams
+                }
+                V4Stage::Streams {
+                    streams,
+                    mut next,
+                    mut pos,
+                    mut base,
+                    mut out,
+                    mut zstd,
+                } => {
+                    // ZSTD-decode the bytes that have arrived, stream by
+                    // stream, and feed each piece to the section state
+                    // machine. As with the reference reader's ZSTD_decompress,
+                    // a stream may hold several frames, and skippable frames
+                    // are skipped.
+                    let end = base + self.compressed.len();
+                    while next < streams.len() {
+                        let (offset, size) = streams[next];
+                        let stream_end = offset + size;
+                        let avail = end.min(stream_end);
+                        let p = zstd
+                            .decode(&self.compressed[pos - base..avail - base], &mut out)
+                            .map_err(|e| anyhow::anyhow!("SPZ v4 ZSTD decompress failed: {}", e))?;
+                        pos += p.consumed;
+                        if p.produced > 0 {
+                            self.buffer.extend_from_slice(&out[..p.produced]);
+                            self.poll_sections()?;
+                        }
+                        if p.status != zrip::push::Status::NeedsInput {
+                            continue;
+                        }
+                        if avail < stream_end {
+                            break; // wait for the rest of this stream
+                        }
+                        zstd.finish()
+                            .map_err(|e| anyhow::anyhow!("SPZ v4 ZSTD decompress failed: {}", e))?;
+                        zstd.reset();
+                        next += 1;
+                    }
+                    if next == streams.len() {
+                        self.compressed = Vec::new();
+                        self.v4_stage = V4Stage::Done;
+                        self.done = true;
+                        return Ok(());
+                    }
+                    // The decoder took every byte that arrived; drop them.
+                    self.compressed.drain(..pos - base);
+                    base = pos;
+                    self.v4_stage = V4Stage::Streams {
+                        streams,
+                        next,
+                        pos,
+                        base,
+                        out,
+                        zstd,
+                    };
                     return Ok(());
                 }
             }
@@ -634,13 +676,9 @@ fn parse_v4_header(raw: &[u8]) -> anyhow::Result<V4HeaderInfo> {
     })
 }
 
-/// Walk the v4 TOC to compute the (offset, size) of every compressed stream
-/// and the total file size required. Caller must guarantee
-/// `raw.len() >= header.toc_end`.
-fn walk_v4_toc(
-    raw: &[u8],
-    header: &V4HeaderInfo,
-) -> anyhow::Result<(Vec<(usize, usize)>, usize)> {
+/// Walk the v4 TOC to compute the (offset, size) of every compressed stream.
+/// Caller must guarantee `raw.len() >= header.toc_end`.
+fn walk_v4_toc(raw: &[u8], header: &V4HeaderInfo) -> anyhow::Result<Vec<(usize, usize)>> {
     debug_assert!(raw.len() >= header.toc_end);
     let mut compressed_offsets: Vec<(usize, usize)> = Vec::with_capacity(header.num_streams);
     let mut data_cursor = header.toc_end;
@@ -656,7 +694,7 @@ fn walk_v4_toc(
             .checked_add(compressed_size)
             .ok_or_else(|| anyhow::anyhow!("SPZ v4 stream offset overflow"))?;
     }
-    Ok((compressed_offsets, data_cursor))
+    Ok(compressed_offsets)
 }
 
 impl<T: SplatReceiver> ChunkReceiver for SpzDecoder<T> {
