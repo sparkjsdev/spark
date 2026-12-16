@@ -31,7 +31,7 @@ impl<T: SplatReceiver> ChunkReceiver for AntiSplatDecoder<T> {
 
     fn finish(&mut self) -> anyhow::Result<()> {
         let len = self.buffer.len();
-        if len % ANTISPLAT_BYTES_PER_SPLAT != 0 {
+        if !len.is_multiple_of(ANTISPLAT_BYTES_PER_SPLAT) {
             return Err(anyhow!("Invalid .splat file size"));
         }
 

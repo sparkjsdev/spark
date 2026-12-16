@@ -190,12 +190,10 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                     // All bytes present; ZSTD-decompress every stream into
                     // self.buffer, then run the existing section state machine.
                     self.buffer.clear();
+                    let mut zstd = zrip::DecompressContext::new();
                     for (offset, size) in &compressed_offsets {
                         let compressed = &self.compressed[*offset..*offset + *size];
-                        let mut decoder = ruzstd::decoding::StreamingDecoder::new(compressed)
-                            .map_err(|e| anyhow::anyhow!("SPZ v4 ZSTD init failed: {}", e))?;
-                        decoder
-                            .read_to_end(&mut self.buffer)
+                        zstd.decompress_frame_into(compressed, &mut self.buffer, usize::MAX)
                             .map_err(|e| anyhow::anyhow!("SPZ v4 ZSTD decompress failed: {}", e))?;
                     }
                     self.init_state(
