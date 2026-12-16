@@ -308,15 +308,18 @@ impl TsplatArray for CsplatArray {
     }
 
     fn get_sh1(&self, index: usize) -> [f32; 9] {
-        self.sh1[index].map(|v| v as f32 / 127.0)
+        let max = self.encoding.as_ref().unwrap_or(&SplatEncoding::default()).sh1_max;
+        self.sh1[index].map(|v| v as f32 / 127.0 * max)
     }
 
     fn get_sh2(&self, index: usize) -> [f32; 15] {
-        self.sh2[index].map(|v| v as f32 / 127.0)
+        let max = self.encoding.as_ref().unwrap_or(&SplatEncoding::default()).sh2_max;
+        self.sh2[index].map(|v| v as f32 / 127.0 * max)
     }
 
     fn get_sh3(&self, index: usize) -> [f32; 21] {
-        self.sh3[index].map(|v| v as f32 / 127.0)
+        let max = self.encoding.as_ref().unwrap_or(&SplatEncoding::default()).sh3_max;
+        self.sh3[index].map(|v| v as f32 / 127.0 * max)
     }
 
     fn similarity(&self, a: usize, b: usize) -> f32 {
@@ -704,9 +707,7 @@ impl SplatGetter for CsplatArray {
     fn get_sh1(&mut self, base: usize, count: usize, out: &mut [f32]) {
         if self.max_sh_degree >= 1 {
             for i in 0..count {
-                for k in 0..9 {
-                    out[i * 9 + k] = self.sh1[base + i][k] as f32 / 127.0;
-                }
+                out[i * 9..(i + 1) * 9].copy_from_slice(&TsplatArray::get_sh1(self, base + i));
             }
         }
     }
@@ -714,9 +715,7 @@ impl SplatGetter for CsplatArray {
     fn get_sh2(&mut self, base: usize, count: usize, out: &mut [f32]) {
         if self.max_sh_degree >= 2 {
             for i in 0..count {
-                for k in 0..15 {
-                    out[i * 15 + k] = self.sh2[base + i][k] as f32 / 127.0;
-                }
+                out[i * 15..(i + 1) * 15].copy_from_slice(&TsplatArray::get_sh2(self, base + i));
             }
         }
     }
@@ -724,9 +723,7 @@ impl SplatGetter for CsplatArray {
     fn get_sh3(&mut self, base: usize, count: usize, out: &mut [f32]) {
         if self.max_sh_degree >= 3 {
             for i in 0..count {
-                for k in 0..21 {
-                    out[i * 21 + k] = self.sh3[base + i][k] as f32 / 127.0;
-                }
+                out[i * 21..(i + 1) * 21].copy_from_slice(&TsplatArray::get_sh3(self, base + i));
             }
         }
     }
@@ -741,5 +738,72 @@ impl SplatGetter for CsplatArray {
         for i in 0..count {
             out[i] = self.children[base + i].first().copied().unwrap_or(0) as usize;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check_sh_round_trip(encoding: Option<SplatEncoding>, bulk: bool) {
+        let limits = encoding.clone().unwrap_or_default();
+        let mut splats = CsplatArray::new_encoding(encoding);
+        splats.init_splats(&SplatInit {
+            num_splats: 2,
+            max_sh_degree: 3,
+            lod_tree: false,
+        }).unwrap();
+
+        let coefficients = |i: usize| [-1.0, 0.37, -0.21, 1.0][i % 4];
+        let sh1 = std::array::from_fn::<_, 9, _>(|i| coefficients(i) * limits.sh1_max);
+        let sh2 = std::array::from_fn::<_, 15, _>(|i| coefficients(i) * limits.sh2_max);
+        let sh3 = std::array::from_fn::<_, 21, _>(|i| coefficients(i) * limits.sh3_max);
+        splats.set_sh(1, 1, &sh1, &sh2, &sh3);
+
+        let (mut a, mut b, mut c) = ([0.0; 9], [0.0; 15], [0.0; 21]);
+        if bulk {
+            SplatGetter::get_sh1(&mut splats, 1, 1, &mut a);
+            SplatGetter::get_sh2(&mut splats, 1, 1, &mut b);
+            SplatGetter::get_sh3(&mut splats, 1, 1, &mut c);
+        } else {
+            a = splats.get_sh1(1);
+            b = splats.get_sh2(1);
+            c = splats.get_sh3(1);
+        }
+
+        fn check(expected: &[f32], actual: &[f32], max: f32) {
+            let tolerance = 0.5 * max / 127.0 + f32::EPSILON;
+            for (&x, &y) in expected.iter().zip(actual) {
+                assert!((x - y).abs() <= tolerance, "expected {x}, got {y} (max {max})");
+            }
+        }
+        check(&sh1, &a, limits.sh1_max);
+        check(&sh2, &b, limits.sh2_max);
+        check(&sh3, &c, limits.sh3_max);
+    }
+
+    fn custom_encoding() -> SplatEncoding {
+        SplatEncoding {
+            sh1_max: 0.5,
+            sh2_max: 2.0,
+            sh3_max: 0.75,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn sh_round_trip_per_splat() {
+        check_sh_round_trip(Some(custom_encoding()), false);
+    }
+
+    #[test]
+    fn sh_round_trip_bulk() {
+        check_sh_round_trip(Some(custom_encoding()), true);
+    }
+
+    #[test]
+    fn sh_round_trip_default() {
+        check_sh_round_trip(None, false);
+        check_sh_round_trip(None, true);
     }
 }
