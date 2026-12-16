@@ -386,7 +386,6 @@ export class SparkRenderer extends THREE.Mesh {
   sortTimeoutId: ReturnType<typeof setTimeout> | undefined = undefined;
   sortedCenter = new THREE.Vector3().setScalar(Number.NEGATIVE_INFINITY);
   sortedDir = new THREE.Vector3().setScalar(0);
-  sortedRadial: boolean | null = null;
   readback32 = new Uint32Array(0);
 
   // Meshes still loading; a render is requested when they finish.
@@ -972,8 +971,7 @@ export class SparkRenderer extends THREE.Mesh {
 
     const viewChanged =
       center.distanceTo(this.sortedCenter) > 0.001 ||
-      dir.dot(this.sortedDir) < 0.999 ||
-      (this.sortRadial ?? true) !== this.sortedRadial;
+      dir.dot(this.sortedDir) < 0.999;
 
     const next = this.accumulators.pop();
     if (!next) {
@@ -1112,7 +1110,6 @@ export class SparkRenderer extends THREE.Mesh {
 
     this.sortedCenter.copy(current.viewOrigin);
     this.sortedDir.copy(current.viewDirection);
-    this.sortedRadial = current.sortRadial;
 
     const { numSplats } = current;
     const rows = Math.max(1, Math.ceil(numSplats / 16384));
