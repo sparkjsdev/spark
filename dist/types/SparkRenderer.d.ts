@@ -523,6 +523,11 @@ export declare class SparkRenderer extends THREE.Mesh {
         };
     };
     dispose(): void;
+    /**
+     * Trims the SplatAccumulators based on the current splat count.
+     * This operation only reduces the accumulators capacity, never grows it.
+     */
+    trimAccumulators(): void;
     private dropErrorIfDisposed;
     setDirty(): void;
     onBeforeRender(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void;

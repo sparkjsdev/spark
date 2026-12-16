@@ -13,7 +13,8 @@ type PackedSplatsExtra = {
     sh1Texture?: DynoUsampler2DArray<"sh1", THREE.DataArrayTexture>;
     sh2Texture?: DynoUsampler2DArray<"sh2", THREE.DataArrayTexture>;
     sh3Texture?: DynoUsampler2DArray<"sh3", THREE.DataArrayTexture>;
-} & Record<string, unknown>;
+    lodTree?: Uint32Array;
+};
 export type PackedSplatsOptions = {
     url?: string;
     requestHeader?: Record<string, string>;

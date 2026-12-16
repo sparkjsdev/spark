@@ -1,4 +1,5 @@
-import type { ExtResult, PackedResult, SplatEncoding } from "./defines";
+import { type PackedSplatsResult, type ExtSplatsResult } from "spark-rs";
+import type { SplatEncoding } from "./defines";
 declare const rpcHandlers: {
     sortSplats16: typeof sortSplats16;
     sortSplats32: typeof sortSplats32;
@@ -55,8 +56,8 @@ declare function loadPackedSplats({ url, requestHeader, withCredentials, fileByt
     sh3Codes?: Uint32Array;
 }, { sendStatus, }: {
     sendStatus: (data: unknown) => void;
-}): Promise<PackedResult | {
-    lodSplats: PackedResult;
+}): Promise<PackedSplatsResult | {
+    lodSplats?: PackedSplatsResult;
 }>;
 declare function loadExtSplats({ url, requestHeader, withCredentials, fileBytes, fileType, pathName, chunked, chunkedLength, lod, lodBase, lodAbove, nonLod, sh1Codes, sh2Codes, sh3Codes, }: {
     url?: string;
@@ -76,8 +77,8 @@ declare function loadExtSplats({ url, requestHeader, withCredentials, fileBytes,
     sh3Codes?: [Uint32Array, Uint32Array];
 }, { sendStatus, }: {
     sendStatus: (data: unknown) => void;
-}): Promise<ExtResult | {
-    lodSplats: ExtResult;
+}): Promise<ExtSplatsResult | {
+    lodSplats?: ExtSplatsResult;
 }>;
 declare function tinyLodPackedSplats({ numSplats, packedArray, extra, lodBase, rgba, encoding, }: {
     numSplats: number;
@@ -86,7 +87,7 @@ declare function tinyLodPackedSplats({ numSplats, packedArray, extra, lodBase, r
     lodBase?: number;
     rgba?: Uint8Array;
     encoding: SplatEncoding;
-}): Promise<PackedResult>;
+}): Promise<PackedSplatsResult>;
 declare function qualityLodPackedSplats({ numSplats, packedArray, extra, lodBase, rgba, encoding, }: {
     numSplats: number;
     packedArray: Uint32Array;
@@ -94,7 +95,7 @@ declare function qualityLodPackedSplats({ numSplats, packedArray, extra, lodBase
     lodBase?: number;
     rgba?: Uint8Array;
     encoding: SplatEncoding;
-}): Promise<PackedResult>;
+}): Promise<PackedSplatsResult>;
 declare function tinyLodExtSplats({ numSplats, extArrays, extra, lodBase, rgba, encoding, }: {
     numSplats: number;
     extArrays: [Uint32Array, Uint32Array];
@@ -102,7 +103,7 @@ declare function tinyLodExtSplats({ numSplats, extArrays, extra, lodBase, rgba, 
     lodBase?: number;
     rgba?: Uint8Array;
     encoding: SplatEncoding;
-}): Promise<ExtResult>;
+}): Promise<ExtSplatsResult>;
 declare function qualityLodExtSplats({ numSplats, extArrays, extra, lodBase, rgba, encoding, }: {
     numSplats: number;
     extArrays: readonly [Uint32Array, Uint32Array];
@@ -110,7 +111,7 @@ declare function qualityLodExtSplats({ numSplats, extArrays, extra, lodBase, rgb
     lodBase?: number;
     rgba?: Uint8Array;
     encoding?: SplatEncoding;
-}): Promise<ExtResult>;
+}): Promise<ExtSplatsResult>;
 declare function newLodTree({ capacity, }: {
     capacity: number;
 }): {

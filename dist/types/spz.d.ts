@@ -24,7 +24,7 @@ export type TranscodeSpzInput = {
     version?: SpzWriteVersion;
 };
 export declare function transcodeSpz(input: TranscodeSpzInput): Promise<{
-    fileBytes: any;
+    fileBytes: Uint8Array<ArrayBufferLike>;
     clippedCount: number;
 }>;
 export type WriteSpzOptions = {

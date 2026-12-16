@@ -3,7 +3,7 @@ import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { Readback } from "./Readback";
 import { type CovSplatGenerator, type GsplatGenerator, SplatGenerator } from "./SplatGenerator";
 import { SplatMesh } from "./SplatMesh";
-import { DynoBool, DynoProgram, DynoProgramTemplate, DynoUsampler2DArray, DynoVec3 } from "./dyno";
+import { DynoProgram, DynoProgramTemplate, DynoUsampler2DArray } from "./dyno";
 export type GeneratorMapping = {
     node: SplatGenerator;
     generator?: GsplatGenerator;
@@ -16,26 +16,27 @@ export type GeneratorMapping = {
 export declare class SplatAccumulator {
     time: number;
     deltaTime: number;
-    viewToWorld: THREE.Matrix4;
-    viewOrigin: THREE.Vector3;
-    viewDirection: THREE.Vector3;
-    static viewCenterUniform: DynoVec3<THREE.Vector3, "value">;
-    static viewDirUniform: DynoVec3<THREE.Vector3, "value">;
-    static sortRadialUniform: DynoBool<string>;
+    readonly viewToWorld: THREE.Matrix4;
+    readonly viewOrigin: THREE.Vector3;
+    readonly viewDirection: THREE.Vector3;
+    private static viewCenterUniform;
+    private static viewDirUniform;
+    private static sortRadialUniform;
     maxSplats: number;
     numSplats: number;
     target: THREE.WebGLArrayRenderTarget | null;
     mapping: GeneratorMapping[];
     version: number;
     mappingVersion: number;
-    extSplats: boolean;
-    covSplats: boolean;
+    readonly extSplats: boolean;
+    readonly covSplats: boolean;
     readback: Readback | null;
     readbackSplats: DynoUsampler2DArray<"extSplats", THREE.DataArrayTexture>[];
     constructor({ extSplats, covSplats, }?: {
         extSplats?: boolean;
         covSplats?: boolean;
     });
+    trim(splatCount: number, keepContents: boolean, renderer: THREE.WebGLRenderer): void;
     dispose(): void;
     getTextures(): THREE.DataArrayTexture[];
     static emptyTexture: THREE.DataArrayTexture;

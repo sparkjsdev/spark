@@ -12,7 +12,8 @@ type ExtSplatsExtra = {
     sh2Texture?: DynoUsampler2DArray<"sh2", THREE.DataArrayTexture>;
     sh3TextureA?: DynoUsampler2DArray<"sh3", THREE.DataArrayTexture>;
     sh3TextureB?: DynoUsampler2DArray<"sh3b", THREE.DataArrayTexture>;
-} & Record<string, unknown>;
+    lodTree?: Uint32Array;
+};
 export type ExtSplatsOptions = {
     url?: string;
     requestHeader?: Record<string, string>;

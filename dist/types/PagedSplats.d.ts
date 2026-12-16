@@ -77,7 +77,7 @@ export declare class PagedSplats implements SplatSource {
         meta: RadMeta;
         chunksStart: number;
     }>;
-    fetchDecodeChunk(chunk: number): Promise<import("./defines").ExtResult | import("./defines").PackedResult>;
+    fetchDecodeChunk(chunk: number): Promise<import("spark-rs").ExtSplatsResult | import("spark-rs").PackedSplatsResult>;
     /** Draw nothing until the next update(), keeping the indices texture allocated. */
     clear(): void;
     update(numSplats: number, indices: Uint32Array): void;
