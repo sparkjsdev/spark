@@ -52,7 +52,7 @@ enum V4Stage {
     /// bytes not yet fed to the decoder.
     Streams {
         streams: Vec<(usize, usize)>, // (file offset, size) per stream
-        next: usize,                  // index of the stream being decoded
+        stream_index: usize,          // index of the stream being decoded
         pos: usize,                   // file offset of the next byte to decode
         base: usize,                  // file offset of compressed[0]
         out: Vec<u8>,                 // output of one decode call
@@ -186,7 +186,7 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                     self.buffer.clear();
                     self.v4_stage = V4Stage::Streams {
                         streams,
-                        next: 0,
+                        stream_index: 0,
                         pos: header.toc_end,
                         base: 0,
                         out: vec![0; V4_DECODE_CHUNK],
@@ -196,7 +196,7 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                 }
                 V4Stage::Streams {
                     streams,
-                    mut next,
+                    mut stream_index,
                     mut pos,
                     mut base,
                     mut out,
@@ -208,8 +208,8 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                     // a stream may hold several frames, and skippable frames
                     // are skipped.
                     let end = base + self.compressed.len();
-                    while next < streams.len() {
-                        let (offset, size) = streams[next];
+                    while stream_index < streams.len() {
+                        let (offset, size) = streams[stream_index];
                         let stream_end = offset + size;
                         let avail = end.min(stream_end);
                         let p = zstd
@@ -229,9 +229,9 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                         zstd.finish()
                             .map_err(|e| anyhow::anyhow!("SPZ v4 ZSTD decompress failed: {}", e))?;
                         zstd.reset();
-                        next += 1;
+                        stream_index += 1;
                     }
-                    if next == streams.len() {
+                    if stream_index == streams.len() {
                         self.compressed = Vec::new();
                         self.v4_stage = V4Stage::Done;
                         self.done = true;
@@ -242,7 +242,7 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                     base = pos;
                     self.v4_stage = V4Stage::Streams {
                         streams,
-                        next,
+                        stream_index,
                         pos,
                         base,
                         out,
