@@ -1,4 +1,3 @@
-import * as THREE from "three";
 import { Dyno, unindentLines } from "./base";
 import { CovSplat, Gsplat, defineCovSplat, defineGsplat } from "./splats";
 import {
@@ -29,14 +28,30 @@ export const outputSplatDepth = (
   viewCenter: DynoVal<"vec3">,
   viewDir: DynoVal<"vec3">,
   sortRadial: DynoVal<"bool">,
-) => new OutputSplatDepth({ gsplat, viewCenter, viewDir, sortRadial });
+  sortFloat32: DynoVal<"bool">,
+) =>
+  new OutputSplatDepth({
+    gsplat,
+    viewCenter,
+    viewDir,
+    sortRadial,
+    sortFloat32,
+  });
 
 export const outputCovSplatDepth = (
   covsplat: DynoVal<typeof CovSplat>,
   viewCenter: DynoVal<"vec3">,
   viewDir: DynoVal<"vec3">,
   sortRadial: DynoVal<"bool">,
-) => new OutputCovSplatDepth({ covsplat, viewCenter, viewDir, sortRadial });
+  sortFloat32: DynoVal<"bool">,
+) =>
+  new OutputCovSplatDepth({
+    covsplat,
+    viewCenter,
+    viewDir,
+    sortRadial,
+    sortFloat32,
+  });
 
 export const outputRgba8 = (rgba8: DynoVal<"vec4">) =>
   new OutputRgba8({ rgba8 });
@@ -173,6 +188,7 @@ class OutputSplatDepth extends Dyno<
     viewCenter: "vec3";
     viewDir: "vec3";
     sortRadial: "bool";
+    sortFloat32: "bool";
   },
   Record<string, never>
 > {
@@ -181,11 +197,13 @@ class OutputSplatDepth extends Dyno<
     viewCenter,
     viewDir,
     sortRadial,
+    sortFloat32,
   }: {
     gsplat: DynoVal<typeof Gsplat>;
     viewCenter: DynoVal<"vec3">;
     viewDir: DynoVal<"vec3">;
     sortRadial: DynoVal<"bool">;
+    sortFloat32: DynoVal<"bool">;
   }) {
     super({
       inTypes: {
@@ -193,11 +211,12 @@ class OutputSplatDepth extends Dyno<
         viewCenter: "vec3",
         viewDir: "vec3",
         sortRadial: "bool",
+        sortFloat32: "bool",
       },
-      inputs: { gsplat, viewCenter, viewDir, sortRadial },
+      inputs: { gsplat, viewCenter, viewDir, sortRadial, sortFloat32 },
       globals: () => [defineGsplat],
       statements: ({ inputs }) => {
-        const { gsplat, viewCenter, viewDir, sortRadial } = inputs;
+        const { gsplat, viewCenter, viewDir, sortRadial, sortFloat32 } = inputs;
         if (gsplat && viewCenter && viewDir && sortRadial) {
           return unindentLines(/* glsl */ `
             float metric = 1.0 / 0.0;
@@ -210,7 +229,7 @@ class OutputSplatDepth extends Dyno<
                 metric = dot(center, ${viewDir}) + bias;
               }
             }
-            target3 = floatToVec4(metric);
+            target3 = ${sortFloat32} ? floatToVec4(metric) : vec4(floatToVec2(metric), 0.0, 0.0);
           `);
         }
         return [];
@@ -225,6 +244,7 @@ class OutputCovSplatDepth extends Dyno<
     viewCenter: "vec3";
     viewDir: "vec3";
     sortRadial: "bool";
+    sortFloat32: "bool";
   },
   Record<string, never>
 > {
@@ -233,11 +253,13 @@ class OutputCovSplatDepth extends Dyno<
     viewCenter,
     viewDir,
     sortRadial,
+    sortFloat32,
   }: {
     covsplat: DynoVal<typeof CovSplat>;
     viewCenter: DynoVal<"vec3">;
     viewDir: DynoVal<"vec3">;
     sortRadial: DynoVal<"bool">;
+    sortFloat32: DynoVal<"bool">;
   }) {
     super({
       inTypes: {
@@ -245,11 +267,13 @@ class OutputCovSplatDepth extends Dyno<
         viewCenter: "vec3",
         viewDir: "vec3",
         sortRadial: "bool",
+        sortFloat32: "bool",
       },
-      inputs: { covsplat, viewCenter, viewDir, sortRadial },
+      inputs: { covsplat, viewCenter, viewDir, sortRadial, sortFloat32 },
       globals: () => [defineCovSplat],
       statements: ({ inputs }) => {
-        const { covsplat, viewCenter, viewDir, sortRadial } = inputs;
+        const { covsplat, viewCenter, viewDir, sortRadial, sortFloat32 } =
+          inputs;
         if (covsplat && viewCenter && viewDir && sortRadial) {
           return unindentLines(/* glsl */ `
             float metric = 1.0 / 0.0;
@@ -262,7 +286,7 @@ class OutputCovSplatDepth extends Dyno<
                 metric = dot(center, ${viewDir}) + bias;
               }
             }
-            target3 = floatToVec4(metric);
+            target3 = ${sortFloat32} ? floatToVec4(metric) : vec4(floatToVec2(metric), 0.0, 0.0);
           `);
         }
         return [];
