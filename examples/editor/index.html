@@ -587,7 +587,10 @@
     gui.add(guiOptions, "stats").name("Show frame stats").onChange((value) => {
       stats.dom.style.display = value ? "block" : "none";
     });
-    gui.add(spark, "sortRadial").name("Radial sort").listen();
+    gui.add(spark, "sortRadial").name("Radial sort").listen().onChange(() => {
+      // sortRadial takes effect on the next sort, so sort now.
+      spark.update({ scene, camera });
+    });
     // gui.add(spark, "enableRayEval").name("3DGUT/3DRT/HTGS").listen();
     gui.add(grid, "opacity", 0, 1, 0.01).name("Grid opacity").listen().onChange((value) => {
       grid.visible = value > 0;
