@@ -21,7 +21,7 @@ import init_wasm, {
   type PackedSplatsResult,
   type ExtSplatsResult,
 } from "spark-rs";
-import type { SplatEncoding } from "./defines";
+import type { SplatEncoding } from "./defines.js";
 
 const rpcHandlers = {
   sortSplats16,
