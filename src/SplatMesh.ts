@@ -10,13 +10,7 @@ import { ExtSplats } from "./ExtSplats";
 import { PackedSplats } from "./PackedSplats";
 import { PagedSplats, type PagedSplatsOptions } from "./PagedSplats";
 import { type RgbaArray, TRgbaArray } from "./RgbaArray";
-import {
-  type SplatEdit,
-  type SplatEditSdf,
-  SplatEdits,
-  isSplatEdit,
-  isSplatEditSdf,
-} from "./SplatEdit";
+import { type SplatEdit, SplatEdits, isSplatEdit } from "./SplatEdit";
 import {
   type CovSplatModifier,
   CovSplatTransformer,
@@ -863,6 +857,7 @@ export class SplatMesh extends SplatGenerator {
     camera,
     renderSize,
     globalEdits,
+    splatEditsSdfTexture,
     lodIndices,
   }: FrameUpdateContext) {
     this.context.time.value = time;
@@ -981,36 +976,28 @@ export class SplatMesh extends SplatGenerator {
       });
     }
 
-    edits.sort((a, b) => a.ordering - b.ordering);
-    const editsSdfs = edits.map((edit) => {
-      if (edit.sdfs != null) {
-        return { edit, sdfs: edit.sdfs };
+    if (edits.length) {
+      // Edits are in effect
+      if (!this.rgbaDisplaceEdits) {
+        this.rgbaDisplaceEdits = new SplatEdits({
+          sdfTexture: splatEditsSdfTexture,
+          maxEdits: edits.length,
+        });
+        this.generatorDirty = true;
       }
-      const sdfs: SplatEditSdf[] = [];
-      edit.traverseVisible((node) => {
-        if (isSplatEditSdf(node)) {
-          sdfs.push(node);
-        }
-      });
-      return { edit, sdfs };
-    });
 
-    if (editsSdfs.length > 0 && !this.rgbaDisplaceEdits) {
-      const edits = editsSdfs.length;
-      const sdfs = editsSdfs.reduce(
-        (total, edit) => total + edit.sdfs.length,
-        0,
+      const editResult = this.rgbaDisplaceEdits.update(
+        edits,
+        splatEditsSdfTexture,
       );
-      this.rgbaDisplaceEdits = new SplatEdits({
-        maxEdits: edits,
-        maxSdfs: sdfs,
-      });
-      this.generatorDirty = true;
-    }
-    if (this.rgbaDisplaceEdits) {
-      const editResult = this.rgbaDisplaceEdits.update(editsSdfs);
       updated ||= editResult.updated;
       if (editResult.dynoUpdated) {
+        this.generatorDirty = true;
+      }
+    } else {
+      // No edits for this SplatMesh
+      if (this.rgbaDisplaceEdits) {
+        this.rgbaDisplaceEdits = null;
         this.generatorDirty = true;
       }
     }
