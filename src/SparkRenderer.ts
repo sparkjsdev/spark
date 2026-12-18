@@ -4,6 +4,7 @@ import { PackedSplats } from "./PackedSplats.js";
 import { PagedSplats } from "./PagedSplats.js";
 import { Readback } from "./Readback.js";
 import { SplatAccumulator } from "./SplatAccumulator.js";
+import { SplatEditsSdfTexture } from "./SplatEdit.js";
 import type { SplatGenerator } from "./SplatGenerator.js";
 import { SplatGeometry } from "./SplatGeometry.js";
 import { SplatMesh } from "./SplatMesh.js";
@@ -573,6 +574,7 @@ export class SparkRenderer extends THREE.Mesh {
     const accumulatorOptions = {
       extSplats: this.accumExtSplats,
       covSplats: this.covSplats,
+      SplatEditsSdfTexture: new SplatEditsSdfTexture(0),
     };
     this.display = new SplatAccumulator(accumulatorOptions);
     this.current = this.display;

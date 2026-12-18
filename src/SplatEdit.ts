@@ -237,34 +237,32 @@ export function isSplatEdit(obj: THREE.Object3D): obj is SplatEdit {
 // The SDFs are encoded in a texture while the edits are encoded
 // as a uniform uvec4 array.
 
-export class SplatEdits {
+export class SplatEditsSdfTexture {
   // Maximum number of SDFs allocated
   maxSdfs: number;
   // Number of SDFs currently in use
   numSdfs: number;
   // Encoded SDF data
-  sdfData: Uint32Array;
+  private sdfData: Uint32Array;
   // Float interpretation of SDF data
-  sdfFloatData: Float32Array;
+  private sdfFloatData: Float32Array;
   // Texture with encoded SDF data
-  sdfTexture: THREE.DataTexture;
+  private sdfTexture: THREE.DataTexture;
   // An SdfArray dyno uniform
   dynoSdfArray: DynoUniform<typeof SdfArray, "sdfArray">;
 
-  // Maximum number of edits allocated
-  maxEdits: number;
-  // Number of edits currently in use
-  numEdits: number;
-  // Encoded edit data
-  editData: Uint32Array;
-  // Float interpretation of edit data
-  editFloatData: Float32Array;
-  // A dyno uniform for the number of edits
-  dynoNumEdits: DynoUniform<"int", "numEdits">;
-  // A dyno uniform for the encoded edits, one uvec4 per edit
-  dynoEdits: DynoUniform<"uvec4", "edits">;
+  private generation = 0;
+  private editSdfBounds = new WeakMap<
+    SplatEdit,
+    {
+      sdfIndex: number;
+      sdfCount: number;
+      lastChange: number;
+      generation: number;
+    }
+  >();
 
-  constructor({ maxSdfs, maxEdits }: { maxSdfs?: number; maxEdits?: number }) {
+  constructor(maxSdfs: number) {
     // Allocate at least 16 SDFs for efficiency
     this.maxSdfs = Math.max(16, maxSdfs ?? 0);
     this.numSdfs = 0;
@@ -287,15 +285,6 @@ export class SplatEdits {
         return uniform;
       },
     });
-
-    // Allocate at least 16 edits slots for efficiency
-    this.maxEdits = Math.max(16, maxEdits ?? 0);
-    this.numEdits = 0;
-    // Allocate space: 1 uvec4 per edit
-    this.editData = new Uint32Array(this.maxEdits * 4);
-    this.editFloatData = new Float32Array(this.editData.buffer);
-    this.dynoNumEdits = new DynoInt({ value: 0 });
-    this.dynoEdits = this.newEdits(this.editData, this.maxEdits);
   }
 
   private newSdfTexture(data: Uint32Array, maxSdfs: number) {
@@ -311,23 +300,7 @@ export class SplatEdits {
     return texture;
   }
 
-  private newEdits(data: Uint32Array, maxEdits: number) {
-    return new DynoUniform({
-      key: "edits",
-      type: "uvec4",
-      count: maxEdits,
-      globals: () => [defineEdit],
-      value: data,
-    });
-  }
-
-  // Ensure our SDF texture and edits uniform array have enough capacity.
-  // Reallocate if not.
-  private ensureCapacity({
-    maxSdfs,
-    maxEdits,
-  }: { maxSdfs: number; maxEdits: number }): boolean {
-    let dynoUpdated = false;
+  private ensureCapacity(maxSdfs: number) {
     if (maxSdfs > this.sdfTexture.image.height) {
       this.sdfTexture.dispose();
       // At least double the size to avoid frequent reallocations
@@ -336,63 +309,6 @@ export class SplatEdits {
       this.sdfFloatData = new Float32Array(this.sdfData.buffer);
       this.sdfTexture = this.newSdfTexture(this.sdfData, this.maxSdfs);
     }
-    if (maxEdits > (this.dynoEdits.count ?? 0)) {
-      // At least double the size to avoid frequent reallocations
-      this.maxEdits = Math.max(this.maxEdits * 2, maxEdits);
-      this.editData = new Uint32Array(this.maxEdits * 4);
-      this.editFloatData = new Float32Array(this.editData.buffer);
-      this.dynoEdits = this.newEdits(this.editData, this.maxEdits);
-      dynoUpdated = true;
-    }
-    return dynoUpdated;
-  }
-
-  private updateEditData(offset: number, value: number): boolean {
-    // Update an edit uint32 value and return true if it changed
-    const updated = this.editData[offset] !== value;
-    this.editData[offset] = value;
-    return updated;
-  }
-
-  private updateEditFloatData(offset: number, value: number): boolean {
-    // Update an edit float32 value and return true if it changed
-    tempFloat32[0] = value;
-    const updated = this.editFloatData[offset] !== tempFloat32[0];
-    if (updated) {
-      this.editFloatData[offset] = tempFloat32[0];
-    }
-    return updated;
-  }
-
-  private encodeEdit(
-    editIndex: number,
-    {
-      sdfFirst,
-      sdfCount,
-      invert,
-      rgbaBlendMode,
-      softEdge,
-      sdfSmooth,
-    }: {
-      sdfFirst: number;
-      sdfCount: number;
-      invert: boolean;
-      rgbaBlendMode: number;
-      softEdge: number;
-      sdfSmooth: number;
-    },
-  ): boolean {
-    const base = editIndex * 4;
-    let updated = false;
-    // Encode the edit fields into the editData array and check if any changed
-    updated =
-      this.updateEditData(base + 0, rgbaBlendMode | (invert ? 1 << 8 : 0)) ||
-      updated;
-    updated =
-      this.updateEditData(base + 1, sdfFirst | (sdfCount << 16)) || updated;
-    updated = this.updateEditFloatData(base + 2, softEdge) || updated;
-    updated = this.updateEditFloatData(base + 3, sdfSmooth) || updated;
-    return updated;
   }
 
   private updateSdfData(offset: number, value: number): boolean {
@@ -467,17 +383,13 @@ export class SplatEdits {
     return updated;
   }
 
-  // Update the SDFs and edits from an array of SplatEdits and their
+  // Update the SDFs from an array of SplatEdits and their
   // associated SplatEditSdfs, updating it for the dyno shader program.
-  update(edits: { edit: SplatEdit; sdfs: SplatEditSdf[] }[]): {
-    updated: boolean;
-    dynoUpdated: boolean;
-  } {
+  update(edits: { edit: SplatEdit; sdfs: SplatEditSdf[] }[]) {
     const sdfCount = edits.reduce((total, { sdfs }) => total + sdfs.length, 0);
-    const dynoUpdated = this.ensureCapacity({
-      maxEdits: edits.length,
-      maxSdfs: sdfCount,
-    });
+    this.ensureCapacity(sdfCount);
+
+    this.generation++;
 
     const values = [new THREE.Vector4(), new THREE.Vector4()];
     const center = new THREE.Vector3();
@@ -485,25 +397,22 @@ export class SplatEdits {
     const scale = new THREE.Vector3();
     const sizes = new THREE.Vector4();
 
+    edits.sort((a, b) => a.edit.ordering - b.edit.ordering);
+
+    this.numSdfs = 0;
     let sdfIndex = 0;
-    let updated = dynoUpdated;
-
-    if (edits.length !== this.dynoNumEdits.value) {
-      this.dynoNumEdits.value = edits.length;
-      this.numEdits = edits.length;
-      updated = true;
-    }
-
-    for (const [editIndex, { edit, sdfs }] of edits.entries()) {
-      updated =
-        this.encodeEdit(editIndex, {
-          sdfFirst: sdfIndex,
+    for (const { edit, sdfs } of edits) {
+      let editSdfRecord = this.editSdfBounds.get(edit);
+      if (!editSdfRecord) {
+        editSdfRecord = {
+          sdfIndex: -1,
           sdfCount: sdfs.length,
-          invert: edit.invert,
-          rgbaBlendMode: rgbaBlendModeToNumber(edit.rgbaBlendMode),
-          softEdge: edit.softEdge,
-          sdfSmooth: edit.sdfSmooth,
-        }) || updated;
+          lastChange: this.generation,
+          generation: this.generation,
+        };
+        this.editSdfBounds.set(edit, editSdfRecord);
+      }
+      editSdfRecord.generation = this.generation;
 
       let sdfUpdated = false;
       for (const sdf of sdfs) {
@@ -537,11 +446,171 @@ export class SplatEdits {
 
         sdfIndex += 1;
       }
-      this.numSdfs = sdfIndex;
       if (sdfUpdated) {
+        editSdfRecord.lastChange = this.generation;
         this.sdfTexture.needsUpdate = true;
       }
-      updated ||= sdfUpdated;
+
+      editSdfRecord.sdfIndex = this.numSdfs;
+      this.numSdfs = sdfIndex;
+    }
+  }
+
+  lookupEdit(edit: SplatEdit) {
+    const record = this.editSdfBounds.get(edit);
+    return record?.generation === this.generation ? record : undefined;
+  }
+}
+
+export class SplatEdits {
+  private dynoSdfArray: SplatEditsSdfTexture["dynoSdfArray"];
+
+  // Maximum number of edits allocated
+  maxEdits: number;
+  // Number of edits currently in use
+  numEdits: number;
+  // Encoded edit data
+  editData: Uint32Array;
+  // Float interpretation of edit data
+  editFloatData: Float32Array;
+  // A dyno uniform for the number of edits
+  dynoNumEdits: DynoUniform<"int", "numEdits">;
+  // A dyno uniform for the encoded edits, one uvec4 per edit
+  dynoEdits: DynoUniform<"uvec4", "edits">;
+
+  constructor({
+    sdfTexture,
+    maxEdits,
+  }: { sdfTexture: SplatEditsSdfTexture; maxEdits?: number }) {
+    this.dynoSdfArray = sdfTexture.dynoSdfArray;
+
+    // Allocate at least 16 edits slots for efficiency
+    this.maxEdits = Math.max(16, maxEdits ?? 0);
+    this.numEdits = 0;
+    // Allocate space: 1 uvec4 per edit
+    this.editData = new Uint32Array(this.maxEdits * 4);
+    this.editFloatData = new Float32Array(this.editData.buffer);
+    this.dynoNumEdits = new DynoInt({ value: 0 });
+    this.dynoEdits = this.newEdits(this.editData, this.maxEdits);
+  }
+
+  private newEdits(data: Uint32Array, maxEdits: number) {
+    return new DynoUniform({
+      key: "edits",
+      type: "uvec4",
+      count: maxEdits,
+      globals: () => [defineEdit],
+      value: data,
+    });
+  }
+
+  // Ensure the edits uniform array has enough capacity.
+  // Reallocate if not.
+  private ensureCapacity(maxEdits: number): boolean {
+    if (maxEdits <= (this.dynoEdits.count ?? 0)) {
+      return false;
+    }
+
+    // Double the capacity to avoid frequent reallocations
+    this.maxEdits = Math.max(this.maxEdits * 2, maxEdits);
+    this.editData = new Uint32Array(this.maxEdits * 4);
+    this.editFloatData = new Float32Array(this.editData.buffer);
+    this.dynoEdits = this.newEdits(this.editData, this.maxEdits);
+
+    return true;
+  }
+
+  private updateEditData(offset: number, value: number): boolean {
+    // Update an edit uint32 value and return true if it changed
+    const updated = this.editData[offset] !== value;
+    this.editData[offset] = value;
+    return updated;
+  }
+
+  private updateEditFloatData(offset: number, value: number): boolean {
+    // Update an edit float32 value and return true if it changed
+    tempFloat32[0] = value;
+    const updated = this.editFloatData[offset] !== tempFloat32[0];
+    if (updated) {
+      this.editFloatData[offset] = tempFloat32[0];
+    }
+    return updated;
+  }
+
+  private encodeEdit(
+    editIndex: number,
+    {
+      sdfFirst,
+      sdfCount,
+      invert,
+      rgbaBlendMode,
+      softEdge,
+      sdfSmooth,
+    }: {
+      sdfFirst: number;
+      sdfCount: number;
+      invert: boolean;
+      rgbaBlendMode: number;
+      softEdge: number;
+      sdfSmooth: number;
+    },
+  ): boolean {
+    const base = editIndex * 4;
+    let updated = false;
+    // Encode the edit fields into the editData array and check if any changed
+    updated =
+      this.updateEditData(base + 0, rgbaBlendMode | (invert ? 1 << 8 : 0)) ||
+      updated;
+    updated =
+      this.updateEditData(base + 1, sdfFirst | (sdfCount << 16)) || updated;
+    updated = this.updateEditFloatData(base + 2, softEdge) || updated;
+    updated = this.updateEditFloatData(base + 3, sdfSmooth) || updated;
+    return updated;
+  }
+
+  // Update the edits from an array of SplatEdits, updating it for the dyno shader program.
+  update(
+    edits: SplatEdit[],
+    sdfTexture: SplatEditsSdfTexture,
+  ): {
+    updated: boolean;
+    dynoUpdated: boolean;
+  } {
+    const dynoUpdated =
+      this.ensureCapacity(edits.length) ||
+      this.dynoSdfArray !== sdfTexture.dynoSdfArray;
+    this.dynoSdfArray = sdfTexture.dynoSdfArray;
+
+    let updated = dynoUpdated;
+
+    if (edits.length !== this.dynoNumEdits.value) {
+      this.dynoNumEdits.value = edits.length;
+      this.numEdits = edits.length;
+      updated = true;
+    }
+
+    edits.sort((a, b) => a.ordering - b.ordering);
+    for (let editIndex = 0; editIndex < edits.length; editIndex++) {
+      const edit = edits[editIndex];
+      // Lookup sdf index + count from sdf texture
+      const sdfBounds = sdfTexture.lookupEdit(edit);
+      if (!sdfBounds) {
+        // Shouldn't happen
+        throw new Error("Missing SDF data for edit");
+      }
+
+      // Check if the sdf data has changed this update
+      updated ||= sdfBounds.lastChange === sdfBounds.generation;
+      // Encode the edit and check if it changes
+      updated =
+        this.encodeEdit(editIndex, {
+          sdfFirst: sdfBounds.sdfIndex,
+          sdfCount: sdfBounds.sdfCount,
+          invert: edit.invert,
+          rgbaBlendMode: rgbaBlendModeToNumber(edit.rgbaBlendMode),
+          softEdge: edit.softEdge,
+          sdfSmooth: edit.sdfSmooth,
+        }) || updated;
     }
     return { updated, dynoUpdated };
   }

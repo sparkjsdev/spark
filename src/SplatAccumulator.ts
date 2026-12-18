@@ -1,7 +1,13 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { Readback } from "./Readback.js";
-import { type SplatEdit, isSplatEdit } from "./SplatEdit.js";
+import {
+  type SplatEdit,
+  type SplatEditSdf,
+  SplatEditsSdfTexture,
+  isSplatEdit,
+  isSplatEditSdf,
+} from "./SplatEdit.js";
 import {
   type CovSplatGenerator,
   type GsplatGenerator,
@@ -78,15 +84,24 @@ export class SplatAccumulator {
   readbackSplats: DynoUsampler2DArray<"extSplats", THREE.DataArrayTexture>[] =
     [];
 
+  private readonly splatEditsSdfTexture: SplatEditsSdfTexture;
+
   constructor({
     extSplats,
     covSplats,
-  }: { extSplats?: boolean; covSplats?: boolean } = {}) {
+    splatEditsSdfTexture,
+  }: {
+    extSplats?: boolean;
+    covSplats?: boolean;
+    splatEditsSdfTexture?: SplatEditsSdfTexture;
+  } = {}) {
     if (!threeMrtArray) {
       throw new Error("Spark requires THREE.js r179 or above");
     }
     this.extSplats = extSplats ?? true;
     this.covSplats = covSplats ?? false;
+    this.splatEditsSdfTexture =
+      splatEditsSdfTexture ?? new SplatEditsSdfTexture(0);
   }
 
   trim(
@@ -509,7 +524,8 @@ export class SplatAccumulator {
       }
     });
 
-    const globalEditsSet = new Set<SplatEdit>();
+    const globalEdits: SplatEdit[] = [];
+    const allEdits: SplatEdit[] = [];
     scene.traverseVisible((node) => {
       if (isSplatEdit(node)) {
         let ancestor = node.parent;
@@ -518,11 +534,32 @@ export class SplatAccumulator {
         }
         if (ancestor == null) {
           // Not part of a SplatMesh so it's a global edit
-          globalEditsSet.add(node);
+          globalEdits.push(node);
+          allEdits.push(node);
+        } else if (ancestor instanceof SplatMesh) {
+          if (ancestor.editable && !ancestor.edits) {
+            allEdits.push(node);
+          }
+        }
+      } else if (node instanceof SplatMesh) {
+        if (node.editable && node.edits) {
+          allEdits.push(...node.edits);
         }
       }
     });
-    const globalEdits = Array.from(globalEditsSet);
+    const editsSdfs = allEdits.map((edit) => {
+      if (edit.sdfs != null) {
+        return { edit, sdfs: edit.sdfs };
+      }
+      const sdfs: SplatEditSdf[] = [];
+      edit.traverseVisible((node) => {
+        if (isSplatEditSdf(node)) {
+          sdfs.push(node);
+        }
+      });
+      return { edit, sdfs };
+    });
+    this.splatEditsSdfTexture.update(editsSdfs);
 
     for (const object of allGenerators) {
       try {
@@ -535,6 +572,7 @@ export class SplatAccumulator {
           camera,
           renderSize,
           globalEdits,
+          splatEditsSdfTexture: this.splatEditsSdfTexture,
           lodIndices:
             lodInstances && object instanceof SplatMesh
               ? lodInstances.get(object)
