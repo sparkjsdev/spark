@@ -56,6 +56,7 @@ export {
   type SplatEditSdfOptions,
   SplatEditSdfType,
   SplatEditRgbaBlendMode,
+  SplatEditsSdfTexture,
   SplatEdits,
 } from "./SplatEdit.js";
 

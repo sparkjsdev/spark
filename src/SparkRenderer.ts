@@ -571,10 +571,12 @@ export class SparkRenderer extends THREE.Mesh {
     this.timer = options.timer ?? new THREE.Timer();
     this.ownsTimer = !!options.timer;
 
-    const accumulatorOptions = {
+    const accumulatorOptions: ConstructorParameters<
+      typeof SplatAccumulator
+    >[0] = {
       extSplats: this.accumExtSplats,
       covSplats: this.covSplats,
-      SplatEditsSdfTexture: new SplatEditsSdfTexture(0),
+      splatEditsSdfTexture: new SplatEditsSdfTexture(0),
     };
     this.display = new SplatAccumulator(accumulatorOptions);
     this.current = this.display;
