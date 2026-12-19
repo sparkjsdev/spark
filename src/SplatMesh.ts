@@ -250,12 +250,29 @@ export class SplatMesh extends SplatGenerator {
   // objects with smaller Gsplat counts as it requires a CPU-GPU data transfer for
   // each frame. Thousands to tens of thousands of Gsplats is fine. (See hands.ts
   // for an example of rendering "Gsplat hands" in WebXR using this technique.)
-  packedSplats?: PackedSplats;
-  extSplats?: ExtSplats;
+  get packedSplats(): PackedSplats | undefined {
+    return this.splats instanceof PackedSplats ? this.splats : undefined;
+  }
+  set packedSplats(packedSplats: PackedSplats | undefined) {
+    this.splats = packedSplats;
+  }
+  get extSplats(): ExtSplats | undefined {
+    return this.splats instanceof ExtSplats ? this.splats : undefined;
+  }
+  set extSplats(extSplats: ExtSplats | undefined) {
+    this.splats = extSplats;
+  }
   covSplats: boolean;
+  // The splats the mesh draws. packedSplats, extSplats and paged return it when
+  // it is of their type, and setting one of them sets it.
   splats?: SplatSource;
   lastSplats?: SplatSource;
-  paged?: PagedSplats;
+  get paged(): PagedSplats | undefined {
+    return this.splats instanceof PagedSplats ? this.splats : undefined;
+  }
+  set paged(paged: PagedSplats | undefined) {
+    this.splats = paged;
+  }
 
   // A THREE.Color that can be used to tint all splats in the mesh.
   // (default: new THREE.Color(1, 1, 1))
@@ -350,8 +367,6 @@ export class SplatMesh extends SplatGenerator {
         }
         this.paged = new PagedSplats(pagedSplatOptions);
       }
-
-      this.splats = this.paged;
     } else if (options.extSplats) {
       this.extSplats =
         options.extSplats instanceof ExtSplats
@@ -359,17 +374,14 @@ export class SplatMesh extends SplatGenerator {
           : new ExtSplats();
       options.extSplats = this.extSplats;
       this.numSplats = this.extSplats.numSplats;
-      this.splats = this.extSplats;
     } else if (options.packedSplats) {
       this.packedSplats = options.packedSplats;
       this.packedSplats.splatEncoding = {
         ...DEFAULT_SPLAT_ENCODING,
         ...options.splatEncoding,
       };
-      this.splats = this.packedSplats;
     } else {
       this.packedSplats = new PackedSplats();
-      this.splats = this.packedSplats;
     }
 
     this.editable = options.editable ?? true;
@@ -505,7 +517,6 @@ export class SplatMesh extends SplatGenerator {
         this.packedSplats.reinitialize(packedSplatsOptions);
       }
       await this.packedSplats.initialized;
-      this.splats = this.packedSplats;
     } else if (this.extSplats) {
       if (url || fileBytes || stream || constructSplats) {
         const construct = constructSplats as
@@ -528,7 +539,6 @@ export class SplatMesh extends SplatGenerator {
           lodAbove,
         });
         await this.extSplats.initialized;
-        this.splats = this.extSplats;
       }
     }
 
@@ -587,22 +597,8 @@ export class SplatMesh extends SplatGenerator {
     // @ts-ignore Object3D has a dispose method in Three.js >= r186
     super.dispose?.();
 
-    if (
-      this.splats &&
-      this.splats !== this.packedSplats &&
-      this.splats !== this.extSplats
-    ) {
-      this.splats.dispose();
-      this.splats = undefined;
-    }
-    if (this.packedSplats) {
-      this.packedSplats.dispose();
-      this.packedSplats = undefined;
-    }
-    if (this.extSplats) {
-      this.extSplats.dispose();
-      this.extSplats = undefined;
-    }
+    this.splats?.dispose();
+    this.splats = undefined;
   }
 
   // Returns axis-aligned bounding box of the SplatMesh. If centers_only is true,
@@ -870,9 +866,8 @@ export class SplatMesh extends SplatGenerator {
     SplatMesh.dynoTime.value = time;
     this.showLodPageDyno.value = this.showLodPage ?? -1;
 
-    const splats = this.splats ?? this.packedSplats ?? this.extSplats;
-    if (splats) {
-      this.context.splats = splats;
+    if (this.splats) {
+      this.context.splats = this.splats;
     }
     this.numSplats = this.context.splats.getNumSplats();
 
