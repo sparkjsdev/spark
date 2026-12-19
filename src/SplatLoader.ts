@@ -258,7 +258,15 @@ export class SplatLoader extends Loader {
 export function getSplatFileType(
   fileBytes: Uint8Array,
 ): SplatFileType | undefined {
-  const view = new DataView(fileBytes.buffer);
+  if (fileBytes.length < 4) {
+    return undefined;
+  }
+  // fileBytes may be a view into a larger buffer, so read from its own range
+  const view = new DataView(
+    fileBytes.buffer,
+    fileBytes.byteOffset,
+    fileBytes.byteLength,
+  );
   const magic = view.getUint32(0, true);
   if ((magic & 0x00ffffff) === 0x00796c70) {
     return SplatFileType.PLY;
@@ -267,7 +275,7 @@ export function getSplatFileType(
     // Gzipped file, unpack beginning to check magic number
     const header = decompressPartialGzip(fileBytes, 4);
     const gView = new DataView(header.buffer);
-    if (gView.getUint32(0, true) === 0x5053474e) {
+    if (header.length >= 4 && gView.getUint32(0, true) === 0x5053474e) {
       return SplatFileType.SPZ;
     }
     // Unknown Gzipped file type
