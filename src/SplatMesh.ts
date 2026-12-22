@@ -857,6 +857,7 @@ export class SplatMesh extends SplatGenerator {
     camera,
     renderSize,
     globalEdits,
+    localEdits,
     splatEditsSdfTexture,
     lodIndices,
   }: FrameUpdateContext) {
@@ -966,16 +967,9 @@ export class SplatMesh extends SplatGenerator {
       updated = true;
     }
 
-    const edits = this.editable ? (this.edits ?? []).concat(globalEdits) : [];
-    if (this.editable && !this.edits) {
-      // If we haven't set any explicit edits, add any child SplatEdits
-      this.traverseVisible((node) => {
-        if (isSplatEdit(node)) {
-          edits.push(node);
-        }
-      });
-    }
-
+    const edits = this.editable
+      ? (localEdits.get(this) ?? []).concat(globalEdits)
+      : [];
     if (edits.length) {
       // Edits are in effect
       if (!this.rgbaDisplaceEdits) {

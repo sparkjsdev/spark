@@ -247,9 +247,7 @@ export class SplatEditsSdfTexture {
   // Float interpretation of SDF data
   private sdfFloatData: Float32Array;
   // Texture with encoded SDF data
-  private sdfTexture: THREE.DataTexture;
-  // An SdfArray dyno uniform
-  dynoSdfArray: DynoUniform<typeof SdfArray, "sdfArray">;
+  sdfTexture: THREE.DataTexture;
 
   private generation = 0;
   private editSdfBounds = new WeakMap<
@@ -271,20 +269,6 @@ export class SplatEditsSdfTexture {
     this.sdfData = new Uint32Array(this.maxSdfs * 8 * 4);
     this.sdfFloatData = new Float32Array(this.sdfData.buffer);
     this.sdfTexture = this.newSdfTexture(this.sdfData, this.maxSdfs);
-    this.dynoSdfArray = new DynoUniform({
-      key: "sdfArray",
-      type: SdfArray,
-      globals: () => [defineSdfArray],
-      value: {
-        numSdfs: 0,
-        sdfTexture: this.sdfTexture,
-      },
-      update: (uniform) => {
-        uniform.numSdfs = this.numSdfs;
-        uniform.sdfTexture = this.sdfTexture;
-        return uniform;
-      },
-    });
   }
 
   private newSdfTexture(data: Uint32Array, maxSdfs: number) {
@@ -452,6 +436,7 @@ export class SplatEditsSdfTexture {
       }
 
       editSdfRecord.sdfIndex = this.numSdfs;
+      editSdfRecord.sdfCount = sdfs.length;
       this.numSdfs = sdfIndex;
     }
   }
@@ -463,7 +448,9 @@ export class SplatEditsSdfTexture {
 }
 
 export class SplatEdits {
-  private dynoSdfArray: SplatEditsSdfTexture["dynoSdfArray"];
+  private sdfTexture: SplatEditsSdfTexture;
+  // An SdfArray dyno uniform
+  private dynoSdfArray: DynoUniform<typeof SdfArray, "sdfArray">;
 
   // Maximum number of edits allocated
   maxEdits: number;
@@ -482,7 +469,21 @@ export class SplatEdits {
     sdfTexture,
     maxEdits,
   }: { sdfTexture: SplatEditsSdfTexture; maxEdits?: number }) {
-    this.dynoSdfArray = sdfTexture.dynoSdfArray;
+    this.sdfTexture = sdfTexture;
+    this.dynoSdfArray = new DynoUniform({
+      key: "sdfArray",
+      type: SdfArray,
+      globals: () => [defineSdfArray],
+      value: {
+        numSdfs: 0,
+        sdfTexture: this.sdfTexture.sdfTexture,
+      },
+      update: (uniform) => {
+        uniform.numSdfs = this.sdfTexture.numSdfs;
+        uniform.sdfTexture = this.sdfTexture.sdfTexture;
+        return uniform;
+      },
+    });
 
     // Allocate at least 16 edits slots for efficiency
     this.maxEdits = Math.max(16, maxEdits ?? 0);
@@ -576,10 +577,8 @@ export class SplatEdits {
     updated: boolean;
     dynoUpdated: boolean;
   } {
-    const dynoUpdated =
-      this.ensureCapacity(edits.length) ||
-      this.dynoSdfArray !== sdfTexture.dynoSdfArray;
-    this.dynoSdfArray = sdfTexture.dynoSdfArray;
+    const dynoUpdated = this.ensureCapacity(edits.length);
+    this.sdfTexture = sdfTexture;
 
     let updated = dynoUpdated;
 
