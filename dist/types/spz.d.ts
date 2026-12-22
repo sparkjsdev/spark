@@ -1,6 +1,6 @@
-import { ExtSplats } from "./ExtSplats";
-import { PackedSplats } from "./PackedSplats";
-import type { SplatFileType } from "./defines";
+import { ExtSplats } from "./ExtSplats.js";
+import { PackedSplats } from "./PackedSplats.js";
+import type { SplatFileType } from "./defines.js";
 export type SpzWriteVersion = 2 | 3;
 export type TranscodeSpzFileInput = {
     fileBytes: Uint8Array;

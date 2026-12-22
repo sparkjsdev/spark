@@ -1,5 +1,5 @@
 import { type PackedSplatsResult, type ExtSplatsResult } from "spark-rs";
-import type { SplatEncoding } from "./defines";
+import type { SplatEncoding } from "./defines.js";
 declare const rpcHandlers: {
     sortSplats16: typeof sortSplats16;
     sortSplats32: typeof sortSplats32;

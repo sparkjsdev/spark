@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { type PackedSplats } from "./PackedSplats";
-import { Readback, type Rgba8Readback } from "./Readback";
-import { DynoUniform, type DynoVal } from "./dyno";
+import { type PackedSplats } from "./PackedSplats.js";
+import { Readback, type Rgba8Readback } from "./Readback.js";
+import { DynoUniform, type DynoVal } from "./dyno.js";
 export type RgbaArrayOptions = {
     capacity?: number;
     array?: Uint8Array;

@@ -1,4 +1,4 @@
-import type { rpcHandlers } from "./worker";
+import type { rpcHandlers } from "./worker.js";
 type PromiseRecord = {
     resolve: (value: unknown) => void;
     reject: (reason?: unknown) => void;

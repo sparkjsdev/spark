@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { ExtSplats } from "./ExtSplats";
-import { PackedSplats } from "./PackedSplats";
-import { PagedSplats } from "./PagedSplats";
-import { SplatAccumulator } from "./SplatAccumulator";
-import { SplatMesh } from "./SplatMesh";
-import { SplatPager } from "./SplatPager";
-import { SplatWorker } from "./SplatWorker";
+import { ExtSplats } from "./ExtSplats.js";
+import { PackedSplats } from "./PackedSplats.js";
+import { PagedSplats } from "./PagedSplats.js";
+import { SplatAccumulator } from "./SplatAccumulator.js";
+import { SplatMesh } from "./SplatMesh.js";
+import { SplatPager } from "./SplatPager.js";
+import { SplatWorker } from "./SplatWorker.js";
 export interface SparkRendererOptions {
     /**
      * Pass in your THREE.WebGLRenderer instance so Spark can perform work

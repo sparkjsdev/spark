@@ -1,5 +1,5 @@
-import { Dyno, UnaryOp } from "./base";
-import { type DynoVal, type DynoValue, type HasDynoOut } from "./value";
+import { Dyno, UnaryOp } from "./base.js";
+import { type DynoVal, type DynoValue, type HasDynoOut } from "./value.js";
 export declare const Gsplat: {
     type: "Gsplat";
 };

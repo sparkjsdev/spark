@@ -1,6 +1,6 @@
 import type { IUniform } from "three";
-import type { DynoType } from "./types";
-import { type DynoVal, DynoValue, type HasDynoOut } from "./value";
+import type { DynoType } from "./types.js";
+import { type DynoVal, DynoValue, type HasDynoOut } from "./value.js";
 export declare class Compilation {
     globals: Set<string>;
     statements: string[];

@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import type { RgbaArray } from "./RgbaArray";
-import type { SplatSource } from "./SplatMesh";
-import { type SplatFileType } from "./defines";
-import { DynoInt, DynoUniform, DynoUsampler2DArray, type DynoVal, type Gsplat, TExtSplats } from "./dyno";
+import type { RgbaArray } from "./RgbaArray.js";
+import type { SplatSource } from "./SplatMesh.js";
+import { type SplatFileType } from "./defines.js";
+import { DynoInt, DynoUniform, DynoUsampler2DArray, type DynoVal, type Gsplat, TExtSplats } from "./dyno.js";
 type ExtSplatsExtra = {
     sh1?: Uint32Array;
     sh2?: Uint32Array;

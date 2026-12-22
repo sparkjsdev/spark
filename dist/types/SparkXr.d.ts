@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { SplatMesh } from "./SplatMesh";
-import { Hand, type JointId } from "./hands";
+import { SplatMesh } from "./SplatMesh.js";
+import { Hand, type JointId } from "./hands.js";
 export interface SparkXrOptions {
     renderer: THREE.WebGLRenderer;
     element?: HTMLElement;

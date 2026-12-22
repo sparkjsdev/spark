@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CovSplat, DynoUniform, type DynoVal, Gsplat } from "./dyno";
+import { CovSplat, DynoUniform, type DynoVal, Gsplat } from "./dyno.js";
 export declare enum SplatEditSdfType {
     ALL = "all",
     PLANE = "plane",

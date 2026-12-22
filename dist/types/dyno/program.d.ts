@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type Dyno, type IOTypes } from "./base";
+import { type Dyno, type IOTypes } from "./base.js";
 export declare class DynoProgram {
     graph: Dyno<IOTypes, IOTypes>;
     template: DynoProgramTemplate;

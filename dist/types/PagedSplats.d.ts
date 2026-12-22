@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { type PagedSplatsFetcher } from "./PagedSplatsFetcher";
-import type { SplatSource } from "./SplatMesh";
-import type { SplatPager } from "./SplatPager";
-import { type RadMeta, type SplatEncoding, SplatFileType } from "./defines";
-import * as dyno from "./dyno";
+import { type PagedSplatsFetcher } from "./PagedSplatsFetcher.js";
+import type { SplatSource } from "./SplatMesh.js";
+import type { SplatPager } from "./SplatPager.js";
+import { type RadMeta, type SplatEncoding, SplatFileType } from "./defines.js";
+import * as dyno from "./dyno.js";
 /**
  * Options for constructing {@link PagedSplats}. At least one source needs to be provided.
  * When multiple sources are given, only one takes effect. Order of precedence:

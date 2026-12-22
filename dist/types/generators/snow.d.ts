@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { SplatGenerator } from "../SplatGenerator";
+import { SplatGenerator } from "../SplatGenerator.js";
 export declare const DEFAULT_SNOW: {
     box: THREE.Box3;
     density: number;
@@ -48,18 +48,18 @@ export declare function snowBox({ box, minY, numSplats, density, anisoScale, min
     }) => void;
 }): {
     snow: SplatGenerator;
-    min: import("../dyno").DynoVec3<THREE.Vector3, string>;
-    max: import("../dyno").DynoVec3<THREE.Vector3, string>;
-    minY: import("../dyno").DynoFloat<string>;
-    color1: import("../dyno").DynoVec3<THREE.Color, string>;
-    color2: import("../dyno").DynoVec3<THREE.Color, string>;
-    opacity: import("../dyno").DynoFloat<string>;
-    fallVelocity: import("../dyno").DynoFloat<string>;
-    wanderVariance: import("../dyno").DynoFloat<string>;
-    wanderScale: import("../dyno").DynoFloat<string>;
-    fallDirection: import("../dyno").DynoVec3<THREE.Vector3, string>;
-    minScale: import("../dyno").DynoFloat<string>;
-    maxScale: import("../dyno").DynoFloat<string>;
-    anisoScale: import("../dyno").DynoVec3<THREE.Vector3, string>;
+    min: import("../dyno.js").DynoVec3<THREE.Vector3, string>;
+    max: import("../dyno.js").DynoVec3<THREE.Vector3, string>;
+    minY: import("../dyno.js").DynoFloat<string>;
+    color1: import("../dyno.js").DynoVec3<THREE.Color, string>;
+    color2: import("../dyno.js").DynoVec3<THREE.Color, string>;
+    opacity: import("../dyno.js").DynoFloat<string>;
+    fallVelocity: import("../dyno.js").DynoFloat<string>;
+    wanderVariance: import("../dyno.js").DynoFloat<string>;
+    wanderScale: import("../dyno.js").DynoFloat<string>;
+    fallDirection: import("../dyno.js").DynoVec3<THREE.Vector3, string>;
+    minScale: import("../dyno.js").DynoFloat<string>;
+    maxScale: import("../dyno.js").DynoFloat<string>;
+    anisoScale: import("../dyno.js").DynoVec3<THREE.Vector3, string>;
 };
 export type SNOW_RESULT_TYPE = ReturnType<typeof snowBox>;

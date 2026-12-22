@@ -1,5 +1,5 @@
 import { type Object3D, Quaternion, Vector3, type WebXRManager } from "three";
-import { SplatMesh } from "./SplatMesh";
+import { SplatMesh } from "./SplatMesh.js";
 export declare const JointEnum: {
     readonly w: "wrist";
     readonly t0: "thumb-metacarpal";

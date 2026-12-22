@@ -1,8 +1,8 @@
 import { FileLoader, Loader, type LoadingManager } from "three";
-import { ExtSplats } from "./ExtSplats";
-import { PackedSplats } from "./PackedSplats";
-import { SplatMesh } from "./SplatMesh";
-import { SplatFileType } from "./defines";
+import { ExtSplats } from "./ExtSplats.js";
+import { PackedSplats } from "./PackedSplats.js";
+import { SplatMesh } from "./SplatMesh.js";
+import { SplatFileType } from "./defines.js";
 export declare class SplatLoader extends Loader {
     fileLoader: FileLoader;
     constructor(manager?: LoadingManager);

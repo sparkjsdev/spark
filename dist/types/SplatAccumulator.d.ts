@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { Readback } from "./Readback";
-import { type CovSplatGenerator, type GsplatGenerator, SplatGenerator } from "./SplatGenerator";
-import { SplatMesh } from "./SplatMesh";
-import { DynoProgram, DynoProgramTemplate, DynoUsampler2DArray } from "./dyno";
+import { Readback } from "./Readback.js";
+import { type CovSplatGenerator, type GsplatGenerator, SplatGenerator } from "./SplatGenerator.js";
+import { SplatMesh } from "./SplatMesh.js";
+import { DynoProgram, DynoProgramTemplate, DynoUsampler2DArray } from "./dyno.js";
 export type GeneratorMapping = {
     node: SplatGenerator;
     generator?: GsplatGenerator;

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { type Dyno } from "./dyno";
-import { DynoProgram, DynoProgramTemplate } from "./dyno/program";
+import { type Dyno } from "./dyno.js";
+import { DynoProgram, DynoProgramTemplate } from "./dyno/program.js";
 export type Rgba8Readback = Dyno<{
     index: "int";
 }, {

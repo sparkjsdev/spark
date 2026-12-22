@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import type { PagedSplats } from "./PagedSplats";
-import * as dyno from "./dyno";
+import type { PagedSplats } from "./PagedSplats.js";
+import * as dyno from "./dyno.js";
 export interface SplatPagerOptions {
     /**
      * THREE.WebGLRenderer instance to upload texture data

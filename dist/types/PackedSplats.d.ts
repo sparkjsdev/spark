@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import type { RgbaArray } from "./RgbaArray";
-import type { GsplatGenerator } from "./SplatGenerator";
-import type { SplatSource } from "./SplatMesh";
-import { type SplatEncoding, type SplatFileType } from "./defines";
-import { DynoInt, DynoProgram, DynoProgramTemplate, DynoUniform, DynoUsampler2DArray, type DynoVal, DynoVec3 } from "./dyno";
-import { type Gsplat, TPackedSplats } from "./dyno/splats";
+import type { RgbaArray } from "./RgbaArray.js";
+import type { GsplatGenerator } from "./SplatGenerator.js";
+import type { SplatSource } from "./SplatMesh.js";
+import { type SplatEncoding, type SplatFileType } from "./defines.js";
+import { DynoInt, DynoProgram, DynoProgramTemplate, DynoUniform, DynoUsampler2DArray, type DynoVal, DynoVec3 } from "./dyno.js";
+import { type Gsplat, TPackedSplats } from "./dyno/splats.js";
 type PackedSplatsExtra = {
     sh1?: Uint32Array;
     sh2?: Uint32Array;

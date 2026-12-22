@@ -1,14 +1,14 @@
 import * as THREE from "three";
-import { ExtSplats } from "./ExtSplats";
-import { PackedSplats } from "./PackedSplats";
-import { PagedSplats } from "./PagedSplats";
-import { type RgbaArray, TRgbaArray } from "./RgbaArray";
-import { type SplatEdit, SplatEdits } from "./SplatEdit";
-import { type CovSplatModifier, CovSplatTransformer, type FrameUpdateContext, type GsplatModifier, SplatGenerator, SplatTransformer } from "./SplatGenerator";
-import { SplatPager } from "./SplatPager";
-import type { SplatSkinning } from "./SplatSkinning";
-import { type SplatEncoding, type SplatFileType } from "./defines";
-import { DynoBool, DynoFloat, DynoInt, DynoUsampler2D, type DynoVal, DynoVec4, Gsplat } from "./dyno";
+import { ExtSplats } from "./ExtSplats.js";
+import { PackedSplats } from "./PackedSplats.js";
+import { PagedSplats } from "./PagedSplats.js";
+import { type RgbaArray, TRgbaArray } from "./RgbaArray.js";
+import { type SplatEdit, SplatEdits } from "./SplatEdit.js";
+import { type CovSplatModifier, CovSplatTransformer, type FrameUpdateContext, type GsplatModifier, SplatGenerator, SplatTransformer } from "./SplatGenerator.js";
+import { SplatPager } from "./SplatPager.js";
+import type { SplatSkinning } from "./SplatSkinning.js";
+import { type SplatEncoding, type SplatFileType } from "./defines.js";
+import { DynoBool, DynoFloat, DynoInt, DynoUsampler2D, type DynoVal, DynoVec4, Gsplat } from "./dyno.js";
 export type SplatMeshOptions = {
     url?: string;
     requestHeader?: Record<string, string>;
