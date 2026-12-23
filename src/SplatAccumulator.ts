@@ -67,11 +67,14 @@ export class SplatAccumulator {
   readonly viewToWorld = new THREE.Matrix4();
   readonly viewOrigin = new THREE.Vector3();
   readonly viewDirection = new THREE.Vector3();
-  private static viewCenterUniform = new DynoVec3({
+  private static readonly viewCenterUniform = new DynoVec3({
     value: new THREE.Vector3(),
   });
-  private static viewDirUniform = new DynoVec3({ value: new THREE.Vector3() });
-  private static sortRadialUniform = new DynoBool({ value: true });
+  private static readonly viewDirUniform = new DynoVec3({
+    value: new THREE.Vector3(),
+  });
+  private static readonly sortRadialUniform = new DynoBool({ value: true });
+  private static readonly sortFloat32Uniform = new DynoBool({ value: true });
   maxSplats = 0;
   numSplats = 0;
   target: THREE.WebGLArrayRenderTarget | null = null;
@@ -214,19 +217,17 @@ export class SplatAccumulator {
     this.target.scissorTest = true;
 
     if (this.extSplats) {
-      const target2 = this.target.texture.clone();
-      const target3 = this.target.texture.clone();
-      target3.format = THREE.RGBAFormat;
-      target3.type = THREE.UnsignedByteType;
-      target3.internalFormat = "RGBA8";
-      this.target.textures = [this.target.texture, target2, target3];
+      this.target.textures = [this.target.texture, this.target.texture.clone()];
     } else {
-      const target3 = this.target.texture.clone();
-      target3.format = THREE.RGBAFormat;
-      target3.type = THREE.UnsignedByteType;
-      target3.internalFormat = "RGBA8";
-      this.target.textures = [this.target.texture, target3];
+      this.target.textures = [this.target.texture];
     }
+
+    // Create depth attachment for readback
+    const depthTarget = this.target.textures[0].clone();
+    depthTarget.format = THREE.RGBAFormat;
+    depthTarget.type = THREE.UnsignedByteType;
+    depthTarget.internalFormat = "RGBA8";
+    this.target.textures.push(depthTarget);
 
     return true;
   }
@@ -364,6 +365,7 @@ export class SplatAccumulator {
               SplatAccumulator.viewCenterUniform,
               SplatAccumulator.viewDirUniform,
               SplatAccumulator.sortRadialUniform,
+              SplatAccumulator.sortFloat32Uniform,
             );
             roots.push(outputDepth);
           }
@@ -373,6 +375,7 @@ export class SplatAccumulator {
               SplatAccumulator.viewCenterUniform,
               SplatAccumulator.viewDirUniform,
               SplatAccumulator.sortRadialUniform,
+              SplatAccumulator.sortFloat32Uniform,
             );
             roots.push(outputDepth);
           }
@@ -489,6 +492,7 @@ export class SplatAccumulator {
     timer,
     camera,
     sortRadial,
+    sortPrecision,
     renderSize,
     previous,
     lodInstances,
@@ -498,6 +502,7 @@ export class SplatAccumulator {
     timer: THREE.Timer;
     camera: THREE.Camera;
     sortRadial: boolean;
+    sortPrecision: 16 | 32;
     renderSize: THREE.Vector2;
     previous: SplatAccumulator;
     lodInstances?: Map<
@@ -511,6 +516,7 @@ export class SplatAccumulator {
     SplatAccumulator.viewCenterUniform.value.copy(this.viewOrigin);
     SplatAccumulator.viewDirUniform.value.copy(this.viewDirection);
     SplatAccumulator.sortRadialUniform.value = sortRadial;
+    SplatAccumulator.sortFloat32Uniform.value = sortPrecision === 32;
 
     this.time = timer.getElapsed();
     this.deltaTime = timer.getDelta();
