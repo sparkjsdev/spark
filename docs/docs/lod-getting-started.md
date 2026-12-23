@@ -116,7 +116,7 @@ npm run build-lod
 Usage: build-lod
   [--unlod]              // Remove LoD nodes with children from file
   [--csplat] [--gsplat]  // Use compact (csplat) or higher-precision (default gsplat) splat encoding
-  [--quick] [--quality]  // Use quick (tiny-lod) or quality (bhatt-lod) LoD method (default quick)
+  [--quick] [--quality]  // Use quick (tiny-lod) or quality (bhatt-lod) LoD method (default quality)
 ...
 ```
 
@@ -124,8 +124,8 @@ For each input file `my-splats.ply` the tool will output a file `my-splats-lod.r
 
 The most important options are:
 
-- `--quick`: Use the fast, compact `tiny-lod` method (default setting, no need to specify)
-- `--quality`: Use the higher-quality, slower `bhatt-lod` method. Recommended for offline LoD tree building and streaming.
+- `--quick`: Use the fast, compact `tiny-lod` method.
+- `--quality`: Use the higher-quality, slower `bhatt-lod` method (default). Recommended for offline LoD tree building and streaming.
 - `--max-sh=#`: Limit the maximum Spherical Harmonics encoded, from 0..3.
 - `--rad-chunked`: Output a chunked RAD file for streaming, with .RAD header and .RADC chunk files.
 
