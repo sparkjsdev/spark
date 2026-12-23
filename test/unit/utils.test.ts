@@ -5,6 +5,7 @@ import {
   encodeExtSh12Rgb,
   floatToUint8,
   setPackedSplatOpacity,
+  toHalf,
   unpackSplat,
 } from "../../src/utils.js";
 
@@ -14,6 +15,21 @@ describe("floatToUint8", () => {
   });
   test("returns integer 255 for float value 1", () => {
     expect(floatToUint8(1)).toBe(255);
+  });
+});
+
+describe("toHalf", () => {
+  test("rounds to the nearest float16", () => {
+    expect(toHalf(13.13)).toBe(0x4a91); // 13.1328125, not 13.125
+    expect(toHalf(-13.13)).toBe(0xca91);
+    expect(toHalf(2 - 2 ** -12)).toBe(0x4000); // carries into the exponent
+    expect(toHalf(1.5 * 2 ** -24)).toBe(0x0002); // subnormal
+    expect(toHalf(65519)).toBe(0x7bff);
+    expect(toHalf(65520)).toBe(0x7c00); // past the largest half: Infinity
+  });
+  test("breaks ties to even", () => {
+    expect(toHalf(1 + 2 ** -11)).toBe(0x3c00);
+    expect(toHalf(1 + 3 * 2 ** -11)).toBe(0x3c02);
   });
 });
 
