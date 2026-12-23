@@ -1,7 +1,13 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { Readback } from "./Readback.js";
-import { type SplatEdit, isSplatEdit } from "./SplatEdit.js";
+import {
+  type SplatEdit,
+  type SplatEditSdf,
+  SplatEditsSdfTexture,
+  isSplatEdit,
+  isSplatEditSdf,
+} from "./SplatEdit.js";
 import {
   type CovSplatGenerator,
   type GsplatGenerator,
@@ -78,15 +84,24 @@ export class SplatAccumulator {
   readbackSplats: DynoUsampler2DArray<"extSplats", THREE.DataArrayTexture>[] =
     [];
 
+  private readonly splatEditsSdfTexture: SplatEditsSdfTexture;
+
   constructor({
     extSplats,
     covSplats,
-  }: { extSplats?: boolean; covSplats?: boolean } = {}) {
+    splatEditsSdfTexture,
+  }: {
+    extSplats?: boolean;
+    covSplats?: boolean;
+    splatEditsSdfTexture?: SplatEditsSdfTexture;
+  } = {}) {
     if (!threeMrtArray) {
       throw new Error("Spark requires THREE.js r179 or above");
     }
     this.extSplats = extSplats ?? true;
     this.covSplats = covSplats ?? false;
+    this.splatEditsSdfTexture =
+      splatEditsSdfTexture ?? new SplatEditsSdfTexture(0);
   }
 
   trim(
@@ -501,28 +516,19 @@ export class SplatAccumulator {
     this.deltaTime = timer.getDelta();
 
     const allGenerators: SplatGenerator[] = [];
-    scene.traverse((node) => {
-      if (node instanceof SplatGenerator) {
-        if (!camera.layers || camera.layers.test(node.layers)) {
-          allGenerators.push(node);
-        }
-      }
+    const visibleGenerators: SplatGenerator[] = [];
+    const globalEdits: SplatEdit[] = [];
+    const localEdits: Map<SplatMesh, SplatEdit[]> = new Map();
+    const allEdits: Record<string, { edit: SplatEdit; sdfs: SplatEditSdf[] }> =
+      {};
+    this.gatherGenerators(scene, camera, {
+      allGenerators,
+      visibleGenerators,
+      globalEdits,
+      localEdits,
+      allEdits,
     });
-
-    const globalEditsSet = new Set<SplatEdit>();
-    scene.traverseVisible((node) => {
-      if (isSplatEdit(node)) {
-        let ancestor = node.parent;
-        while (ancestor != null && !(ancestor instanceof SplatMesh)) {
-          ancestor = ancestor.parent;
-        }
-        if (ancestor == null) {
-          // Not part of a SplatMesh so it's a global edit
-          globalEditsSet.add(node);
-        }
-      }
-    });
-    const globalEdits = Array.from(globalEditsSet);
+    this.splatEditsSdfTexture.update(Object.values(allEdits));
 
     for (const object of allGenerators) {
       try {
@@ -535,6 +541,8 @@ export class SplatAccumulator {
           camera,
           renderSize,
           globalEdits,
+          localEdits,
+          splatEditsSdfTexture: this.splatEditsSdfTexture,
           lodIndices:
             lodInstances && object instanceof SplatMesh
               ? lodInstances.get(object)
@@ -547,15 +555,6 @@ export class SplatAccumulator {
         object.generatorError = error;
       }
     }
-
-    const visibleGenerators: SplatGenerator[] = [];
-    scene.traverseVisible((node) => {
-      if (node instanceof SplatGenerator) {
-        if (!camera.layers || camera.layers.test(node.layers)) {
-          visibleGenerators.push(node);
-        }
-      }
-    });
 
     const splatCounts = visibleGenerators.map(
       (generator) => generator.numSplats,
@@ -697,6 +696,123 @@ export class SplatAccumulator {
         });
       },
     };
+  }
+
+  /**
+   * This method traverses the scene graph and collects everything necessary
+   * for splat generating. This includes the individual SplatGenerators as
+   * well as the SplatEdits needed for SplatMeshes.
+   *
+   * @param node Current node being visited
+   * @param camera The camera to do layer mask tests against
+   * @param visibleGlobal Whether the path to the current node is globally visible
+   * @param visibleLocal Whether the path from the splatMesh or splatEdit to the current node is (locally) visible
+   * @param splatMesh The closest SplatMesh ancestor
+   * @param splatEdit The closest SplatEdit ancestor
+   * @param output Output structure holding the result
+   */
+  private gatherGenerators(
+    node: THREE.Object3D,
+    camera: THREE.Camera,
+    output: {
+      allGenerators: SplatGenerator[];
+      visibleGenerators: SplatGenerator[];
+      globalEdits: SplatEdit[];
+      localEdits: Map<SplatMesh, SplatEdit[]>;
+      allEdits: Record<string, { edit: SplatEdit; sdfs: SplatEditSdf[] }>;
+    },
+    visibleGlobal = true,
+    visibleLocal = true,
+    splatMesh: SplatMesh | undefined = undefined,
+    splatEdit: SplatEdit | undefined = undefined,
+  ) {
+    const isVisibleGlobal = visibleGlobal && node.visible;
+    let isVisibleLocal = visibleLocal && node.visible;
+    let nextSplatMesh = splatMesh;
+    let nextSplatEdit = splatEdit;
+
+    // Include all splat generators
+    if (node instanceof SplatGenerator) {
+      if (!camera.layers || camera.layers.test(node.layers)) {
+        output.allGenerators.push(node);
+        if (isVisibleGlobal) {
+          output.visibleGenerators.push(node);
+        }
+      }
+    }
+
+    // Check for SplatEdit, SplatEditSdf and SplatMesh
+    if (isSplatEdit(node)) {
+      if (!splatMesh) {
+        // Not part of a SplatMesh so it's a global edit, which only applies when visible
+        if (isVisibleGlobal) {
+          output.globalEdits.push(node);
+          output.allEdits[node.uuid] = {
+            edit: node,
+            sdfs: node.sdfs ?? [],
+          };
+
+          nextSplatEdit = node;
+          isVisibleLocal = node.visible;
+        }
+      } else {
+        // Local edit that might belong to the splatMesh ancestor.
+        if (splatMesh.editable && !splatMesh.edits && isVisibleLocal) {
+          output.localEdits.get(splatMesh)?.push(node);
+          output.allEdits[node.uuid] = {
+            edit: node,
+            sdfs: node.sdfs ?? [],
+          };
+
+          nextSplatEdit = node;
+          isVisibleLocal = node.visible;
+        }
+      }
+    } else if (isSplatEditSdf(node) && isVisibleLocal) {
+      // Find corresponding splatEdit or splatMesh
+      if (splatEdit) {
+        if (!splatEdit.sdfs) {
+          output.allEdits[splatEdit.uuid].sdfs.push(node);
+        }
+      } else if (splatMesh?.editable && splatMesh.edits) {
+        const edits = splatMesh.edits;
+        for (let i = 0; i < edits.length; i++) {
+          const edit = edits[i];
+          if (edit.sdfs) continue;
+          output.allEdits[edit.uuid].sdfs.push(node);
+        }
+      }
+    } else if (node instanceof SplatMesh) {
+      nextSplatMesh = node;
+      isVisibleLocal = node.visible;
+      if (node.editable) {
+        output.localEdits.set(node, node.edits ?? []);
+        if (node.edits) {
+          const edits = node.edits;
+          for (let i = 0; i < edits.length; i++) {
+            const edit = edits[i];
+            output.allEdits[edit.uuid] = {
+              edit: edit,
+              sdfs: edit.sdfs ?? [],
+            };
+          }
+        }
+      }
+    }
+
+    // Traverse children
+    const children = node.children;
+    for (let i = 0, l = children.length; i < l; i++) {
+      this.gatherGenerators(
+        children[i],
+        camera,
+        output,
+        isVisibleGlobal,
+        isVisibleLocal,
+        nextSplatMesh,
+        nextSplatEdit,
+      );
+    }
   }
 
   // Check if this accumulator has exactly the same generator mapping as

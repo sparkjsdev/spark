@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { SplatEdit } from "./SplatEdit.js";
+import type { SplatEdit, SplatEditsSdfTexture } from "./SplatEdit.js";
+import type { SplatMesh } from "./SplatMesh.js";
 import {
   CovSplat,
   Dyno,
@@ -259,6 +260,8 @@ export interface FrameUpdateContext {
   camera?: THREE.Camera;
   renderSize?: THREE.Vector2;
   globalEdits: SplatEdit[];
+  localEdits: Map<SplatMesh, SplatEdit[]>;
+  splatEditsSdfTexture: SplatEditsSdfTexture;
   lodIndices?: { numSplats: number; texture: THREE.DataTexture };
 }
 
