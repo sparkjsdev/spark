@@ -56,36 +56,50 @@ export declare class SplatEdit extends THREE.Object3D {
     removeSdf(sdf: SplatEditSdf): void;
 }
 export declare function isSplatEdit(obj: THREE.Object3D): obj is SplatEdit;
-export declare class SplatEdits {
+export declare class SplatEditsSdfTexture {
     maxSdfs: number;
     numSdfs: number;
-    sdfData: Uint32Array;
-    sdfFloatData: Float32Array;
+    private sdfData;
+    private sdfFloatData;
     sdfTexture: THREE.DataTexture;
-    dynoSdfArray: DynoUniform<typeof SdfArray, "sdfArray">;
-    maxEdits: number;
-    numEdits: number;
-    editData: Uint32Array;
-    editFloatData: Float32Array;
-    dynoNumEdits: DynoUniform<"int", "numEdits">;
-    dynoEdits: DynoUniform<"uvec4", "edits">;
-    constructor({ maxSdfs, maxEdits }: {
-        maxSdfs?: number;
-        maxEdits?: number;
-    });
+    private generation;
+    private editSdfBounds;
+    constructor(maxSdfs: number);
     private newSdfTexture;
-    private newEdits;
     private ensureCapacity;
-    private updateEditData;
-    private updateEditFloatData;
-    private encodeEdit;
     private updateSdfData;
     private updateSdfFloatData;
     private encodeSdf;
     update(edits: {
         edit: SplatEdit;
         sdfs: SplatEditSdf[];
-    }[]): {
+    }[]): void;
+    lookupEdit(edit: SplatEdit): {
+        sdfIndex: number;
+        sdfCount: number;
+        lastChange: number;
+        generation: number;
+    } | undefined;
+}
+export declare class SplatEdits {
+    private sdfTexture;
+    private dynoSdfArray;
+    maxEdits: number;
+    numEdits: number;
+    editData: Uint32Array;
+    editFloatData: Float32Array;
+    dynoNumEdits: DynoUniform<"int", "numEdits">;
+    dynoEdits: DynoUniform<"uvec4", "edits">;
+    constructor({ sdfTexture, maxEdits, }: {
+        sdfTexture: SplatEditsSdfTexture;
+        maxEdits?: number;
+    });
+    private newEdits;
+    private ensureCapacity;
+    private updateEditData;
+    private updateEditFloatData;
+    private encodeEdit;
+    update(edits: SplatEdit[], sdfTexture: SplatEditsSdfTexture): {
         updated: boolean;
         dynoUpdated: boolean;
     };

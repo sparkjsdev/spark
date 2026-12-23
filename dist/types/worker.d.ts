@@ -21,11 +21,11 @@ declare const rpcHandlers: {
 export type rpcHandlers = typeof rpcHandlers;
 declare function sortSplats16({ numSplats, readback, ordering, }: {
     numSplats: number;
-    readback: Uint16Array<ArrayBuffer>;
+    readback: Uint32Array<ArrayBuffer>;
     ordering: Uint32Array<ArrayBuffer>;
 }): {
     activeSplats: number;
-    readback: Uint16Array<ArrayBuffer>;
+    readback: Uint32Array<ArrayBuffer>;
     ordering: Uint32Array<ArrayBuffer>;
 };
 declare function sortSplats32({ numSplats, readback, ordering, }: {

@@ -13,7 +13,7 @@ export { SplatGenerator, type GsplatGenerator, SplatModifier, type GsplatModifie
 export { Readback, type Rgba8Readback, type ReadbackBuffer, } from "./Readback.js";
 export { SplatMesh, type SplatMeshOptions, type SplatMeshContext, } from "./SplatMesh.js";
 export { SplatSkinning, type SplatSkinningOptions, SplatSkinningMode, } from "./SplatSkinning.js";
-export { SplatEdit, type SplatEditOptions, SplatEditSdf, type SplatEditSdfOptions, SplatEditSdfType, SplatEditRgbaBlendMode, SplatEdits, } from "./SplatEdit.js";
+export { SplatEdit, type SplatEditOptions, SplatEditSdf, type SplatEditSdfOptions, SplatEditSdfType, SplatEditRgbaBlendMode, SplatEditsSdfTexture, SplatEdits, } from "./SplatEdit.js";
 export { constructGrid, constructAxes, constructSpherePoints, imageSplats, textSplats, } from "./splatConstructors.js";
 export * as generators from "./generators.js";
 export * as modifiers from "./modifiers.js";

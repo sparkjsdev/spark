@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { SplatEdit } from "./SplatEdit.js";
+import type { SplatEdit, SplatEditsSdfTexture } from "./SplatEdit.js";
+import type { SplatMesh } from "./SplatMesh.js";
 import { CovSplat, Dyno, DynoFloat, DynoMat3, type DynoVal, DynoVec3, DynoVec4, Gsplat } from "./dyno.js";
 export type GsplatGenerator = Dyno<{
     index: "int";
@@ -57,6 +58,8 @@ export interface FrameUpdateContext {
     camera?: THREE.Camera;
     renderSize?: THREE.Vector2;
     globalEdits: SplatEdit[];
+    localEdits: Map<SplatMesh, SplatEdit[]>;
+    splatEditsSdfTexture: SplatEditsSdfTexture;
     lodIndices?: {
         numSplats: number;
         texture: THREE.DataTexture;

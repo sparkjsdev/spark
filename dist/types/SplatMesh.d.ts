@@ -154,7 +154,7 @@ export declare class SplatMesh extends SplatGenerator {
     private constructGenerator;
     constructCovGenerator(context: SplatMeshContext): void;
     updateGenerator(): void;
-    update({ renderer, time, deltaTime, viewToWorld, camera, renderSize, globalEdits, lodIndices, }: FrameUpdateContext): void;
+    update({ renderer, time, deltaTime, viewToWorld, camera, renderSize, globalEdits, localEdits, splatEditsSdfTexture, lodIndices, }: FrameUpdateContext): void;
     raycast(raycaster: THREE.Raycaster, intersects: {
         distance: number;
         point: THREE.Vector3;

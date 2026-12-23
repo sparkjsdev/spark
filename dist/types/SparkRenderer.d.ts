@@ -137,6 +137,11 @@ export interface SparkRendererOptions {
      */
     sortRadial?: boolean;
     /**
+     * The bit precision for the depth metric used for sorting. Either 16 or 32 for
+     * float16 and float32 respectively.
+     */
+    sortPrecision?: 16 | 32;
+    /**
      * Minimum interval between sort calls in milliseconds.
      * @default 0
      */
@@ -317,8 +322,8 @@ export declare class SparkRenderer extends THREE.Mesh {
     maxStdDev: number;
     minPixelRadius: number;
     maxPixelRadius: number;
-    accumExtSplats: boolean;
-    covSplats: boolean;
+    readonly accumExtSplats: boolean;
+    readonly covSplats: boolean;
     minAlpha: number;
     enable2DGS: boolean;
     preBlurAmount: number;
@@ -329,6 +334,7 @@ export declare class SparkRenderer extends THREE.Mesh {
     clipXY: number;
     focalAdjustment: number;
     sortRadial: boolean;
+    sortPrecision: 16 | 32;
     minSortIntervalMs: number;
     readonly timer: THREE.Timer;
     private readonly ownsTimer;
@@ -341,7 +347,7 @@ export declare class SparkRenderer extends THREE.Mesh {
     activeSplats: number;
     display: SplatAccumulator;
     current: SplatAccumulator;
-    accumulators: SplatAccumulator[];
+    readonly accumulators: SplatAccumulator[];
     private isDisposed;
     sorting: boolean;
     sortDirty: boolean;
