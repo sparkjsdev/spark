@@ -576,7 +576,7 @@ export class SparkRenderer extends THREE.Mesh {
     this.lodRaycastIntervalMs = options.lodRaycastIntervalMs ?? 500;
 
     this.timer = options.timer ?? new THREE.Timer();
-    this.ownsTimer = !!options.timer;
+    this.ownsTimer = !options.timer;
 
     const accumulatorOptions: ConstructorParameters<
       typeof SplatAccumulator
