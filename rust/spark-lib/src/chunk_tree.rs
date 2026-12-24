@@ -336,7 +336,9 @@ fn batch_recurse<TA: TsplatArray>(splats: &mut TA, indices: &mut Vec<usize>, bat
 
     while let Some((OrderedFloat(size), parent)) = priority.pop() {
         let children = splats.get_children(parent);
-        if (indices.len() + children.len()) > end_index {
+        // Same lone-parent rule as chunk_tree_size: don't defer the last
+        // remaining parent — it can never fit a fresher batch either.
+        if (indices.len() + children.len()) > end_index && !priority.is_empty() {
             priority.push((OrderedFloat(size), parent));
             logger(&format!("output batch chunk, #splats = {}", indices.len() - start_index));
             break;
@@ -364,7 +366,6 @@ fn batch_recurse<TA: TsplatArray>(splats: &mut TA, indices: &mut Vec<usize>, bat
                 .map(|(_, parent)| parent).partition(|&parent| {
                     axis.get_vec3(splats.get(parent).center()) < split
                 });
-            println!("split axis={:?}, extent={:?}, split={}, a.len={}, b.len={}", axis, aabb.extent(), split, a.len(), b.len());
 
             let mut batches = [a, b];
             batches.sort_by_key(|b| b.len());
@@ -387,10 +388,11 @@ fn batch_recurse<TA: TsplatArray>(splats: &mut TA, indices: &mut Vec<usize>, bat
 
         octants.sort_by_key(|o| o.len());
 
-        println!("octant lengths: {:?}", octants.iter().map(|o| o.len()).collect::<Vec<usize>>());
 
         for batch in octants {
-            batch_recurse(splats, indices, &batch, logger);
+            if !batch.is_empty() {
+                batch_recurse(splats, indices, &batch, logger);
+            }
         }
     }
 }
@@ -406,24 +408,29 @@ pub fn older_chunk_tree<TA: TsplatArray>(splats: &mut TA, root: usize, logger: i
 }
 
 pub fn chunk_tree_size<TA: TsplatArray>(splats: &mut TA, root: usize, logger: impl Fn(&str)) {
-    let mut indices = Vec::new();
+    let mut indices = Vec::with_capacity(splats.len());
     indices.push(root);
 
     let mut batches = VecDeque::new();
     batches.push_back(vec![root]);
 
     while let Some(batch) = batches.pop_front() {
-        let mut priority = BinaryHeap::new();
+        let mut priority = BinaryHeap::with_capacity(batch.len());
         for parent in batch {
             priority.push((OrderedFloat(splats.get(parent).feature_size()), parent));
         }
-    
+
         let start_index = indices.len();
         let end_index = (start_index + MIN_BATCH_SIZE).div_ceil(BATCH_SIZE) * BATCH_SIZE;
-    
+
         while let Some((OrderedFloat(size), parent)) = priority.pop() {
             let children = splats.get_children(parent);
-            if (indices.len() + children.len()) > end_index {
+            // Only defer to the next batch boundary when other parents remain
+            // that might still fit. A lone parent (e.g. a tiny_lod merge with
+            // >BATCH_SIZE children) can never fit an empty batch either, so
+            // deferring it would loop forever — emit it and let its children
+            // span the boundary.
+            if (indices.len() + children.len()) > end_index && !priority.is_empty() {
                 priority.push((OrderedFloat(size), parent));
                 logger(&format!("output batch chunk, chunk_rel = {}", indices.len() as f32 / 65536.0));
                 break;
@@ -453,7 +460,6 @@ pub fn chunk_tree_size<TA: TsplatArray>(splats: &mut TA, root: usize, logger: im
                     .map(|(_, parent)| parent).partition(|&parent| {
                         axis.get_vec3(splats.get(parent).center()) < split
                     });
-                println!("split axis={:?}, extent={:?}, split={}, a.len={}, b.len={}", axis, aabb.extent(), split, a.len(), b.len());
     
                 let mut new_batches = [a, b];
                 new_batches.sort_by_key(|b| -(b.len() as isize));
@@ -474,13 +480,14 @@ pub fn chunk_tree_size<TA: TsplatArray>(splats: &mut TA, root: usize, logger: im
                 octants[octant].push(parent);
             }
     
-            println!("octant lengths: {:?}", octants.iter().map(|o| o.len()).collect::<Vec<usize>>());
             
             // Resort into Hilbert order
             let mut octants = octants.into_iter().map(Some).collect::<Vec<_>>();
             let octants = [0, 1, 3, 2, 6, 7, 5, 4].map(|i| octants[i].take().unwrap());
             for batch in octants {
-                batches.push_back(batch);
+                if !batch.is_empty() {
+                    batches.push_back(batch);
+                }
             }
         }
     }
@@ -614,7 +621,6 @@ pub fn chunk_tree_morton<TA: TsplatArray>(splats: &mut TA, root: usize, logger: 
                     .partition(|&parent| {
                         axis.get_vec3(splats.get(parent).center()) < split
                     });
-                println!("split axis={:?}, extent={:?}, split={}, a.len={}, b.len={}", axis, aabb.extent(), split, a.len(), b.len());
     
                 let mut new_batches = [a, b];
                 new_batches.sort_by_key(|b| -(b.len() as isize));
@@ -635,13 +641,14 @@ pub fn chunk_tree_morton<TA: TsplatArray>(splats: &mut TA, root: usize, logger: 
                 octants[octant].push(parent);
             }
     
-            println!("octant lengths: {:?}", octants.iter().map(|o| o.len()).collect::<Vec<usize>>());
             
             // Resort into Hilbert order
             let mut octants = octants.into_iter().map(Some).collect::<Vec<_>>();
             let octants = [0, 1, 3, 2, 6, 7, 5, 4].map(|i| octants[i].take().unwrap());
             for batch in octants {
-                batches.push_back(batch);
+                if !batch.is_empty() {
+                    batches.push_back(batch);
+                }
             }
         }
     }

@@ -451,6 +451,67 @@ impl TsplatArray for GsplatArray {
         self.children[parent] = children.iter().copied().collect();
     }
 
+    fn load_lod_tree(&mut self, path: &str) -> Result<usize, String> {
+        let buf = std::fs::read(path).map_err(|e| e.to_string())?;
+        if buf.len() < 24 {
+            return Err("lod-tree file too short".to_string());
+        }
+        let n = u64::from_le_bytes(buf[0..8].try_into().unwrap()) as usize;
+        let n_orig = u64::from_le_bytes(buf[8..16].try_into().unwrap()) as usize;
+        let e = u64::from_le_bytes(buf[16..24].try_into().unwrap()) as usize;
+        // layout: pos f32 n*3 | sigma f32 n*3 | quat f32 n*4 (xyzw)
+        //       | rgb f32 n*3 | alpha f32 n | edges i64 e*2 (parent,child)
+        let need = 24 + n * (12 + 12 + 16 + 12 + 4) + e * 16;
+        if buf.len() != need {
+            return Err(format!(
+                "lod-tree size mismatch: {} bytes, expected {}", buf.len(), need));
+        }
+        let mut off = 24usize;
+        macro_rules! f32s {
+            ($cnt:expr) => {{
+                let s = &buf[off..off + $cnt * 4];
+                off += $cnt * 4;
+                s
+            }};
+        }
+        let pos = f32s!(n * 3);
+        let sig = f32s!(n * 3);
+        let quat = f32s!(n * 4);
+        let rgb = f32s!(n * 3);
+        let alpha = f32s!(n);
+        let f32_at = |b: &[u8], i: usize| {
+            f32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap())
+        };
+        self.splats.clear();
+        self.splats.reserve(n);
+        for i in 0..n {
+            self.splats.push(Gsplat::new(
+                Vec3A::new(f32_at(pos, i * 3), f32_at(pos, i * 3 + 1),
+                           f32_at(pos, i * 3 + 2)),
+                f32_at(alpha, i),
+                Vec3A::new(f32_at(rgb, i * 3), f32_at(rgb, i * 3 + 1),
+                           f32_at(rgb, i * 3 + 2)),
+                Vec3A::new(f32_at(sig, i * 3), f32_at(sig, i * 3 + 1),
+                           f32_at(sig, i * 3 + 2)),
+                Quat::from_xyzw(f32_at(quat, i * 4), f32_at(quat, i * 4 + 1),
+                                f32_at(quat, i * 4 + 2), f32_at(quat, i * 4 + 3)),
+            ));
+        }
+        self.sh1.clear();
+        self.sh2.clear();
+        self.sh3.clear();
+        self.max_sh_degree = 0;
+        self.children.clear();
+        self.children.resize_with(n, SmallVec::new);
+        for j in 0..e {
+            let b = &buf[off + j * 16..off + j * 16 + 16];
+            let p = i64::from_le_bytes(b[0..8].try_into().unwrap()) as usize;
+            let c = i64::from_le_bytes(b[8..16].try_into().unwrap()) as usize;
+            self.children[p].push(c);
+        }
+        Ok(n_orig)
+    }
+
     fn get_children(&self, parent: usize) -> SmallVec<[usize; 8]> {
         self.children[parent].iter().copied().collect()
     }

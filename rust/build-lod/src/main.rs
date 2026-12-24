@@ -56,6 +56,7 @@ struct BuildLodOptions {
     unlod: bool,
     tsplat: BuildLodTsplat,
     method: BuildLodMethod,
+    lod_tree: Option<String>,
     max_sh: Option<usize>,
     output: BuildLodOutput,
     splat_encoding: Option<SplatEncoding>,
@@ -97,10 +98,11 @@ fn process_file_lod(filename: &str, options: &BuildLodOptions) {
 }
 
 fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filename: &str, options: &BuildLodOptions, splats: TS) {
+    let decode_start = std::time::Instant::now();
     let mut decoder = MultiDecoder::new(splats, None, Some(filename));
     let mut splats = match read_file_chunks(filename, &mut decoder) {
         Ok(_) => {
-            println!("Detected file type: {:?}", decoder.file_type.unwrap());
+            println!("Detected file type: {:?} (decoded in {:.1}s)", decoder.file_type.unwrap(), decode_start.elapsed().as_secs_f64());
             decoder.into_splats()
         }
         Err(error) => {
@@ -119,6 +121,7 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
     description.insert("input_sh_degree".to_string(), serde_json::Value::Number(input_sh_degree.into()));
 
     if !options.skip_validate {
+        let validate_start = std::time::Instant::now();
         let mut invalid_count = 0;
 
         for index in 0..splats.len() {
@@ -137,12 +140,14 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
             eprintln!("Stopping processing due to invalid splats! To continue, use --skip-validate");
             return;
         }
+        println!("Validated {} splats in {:.1}s", splats.len(), validate_start.elapsed().as_secs_f64());
     }
 
     let mut zero_opacity = 0;
     let mut zero_scale = 0;
     let mut invalid_quat = 0;
 
+    let clean_start = std::time::Instant::now();
     splats.retain(|splat| {
         zero_opacity += if splat.opacity() > 0.0 { 0 } else { 1 };
         zero_scale += if splat.max_scale() > 0.0 { 0 } else { 1 };
@@ -151,6 +156,7 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
         (splat.quaternion().is_finite() && splat.quaternion().length() > 0.0)
     });
 
+    println!("Cleanup retain done in {:.1}s", clean_start.elapsed().as_secs_f64());
     if input_splat_count != splats.len() {
         println!("zero_opacity: {}, zero_scale: {}, invalid_quat: {}", zero_opacity, zero_scale, invalid_quat);
         println!("Removed {} empty splats, remaining splats.len={}", input_splat_count - splats.len(), splats.len());
@@ -196,10 +202,11 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
 
     if options.unlod {
         println!("Un-LODing {}", filename);
+        let unlod_start = std::time::Instant::now();
         let orig_splats_len = splats.len();
         splats.retain_children(|_, children| children.is_empty());
         if orig_splats_len != splats.len() {
-            println!("Removed {} splats with children", orig_splats_len - splats.len());
+            println!("Removed {} splats with children in {:.1}s", orig_splats_len - splats.len(), unlod_start.elapsed().as_secs_f64());
         } else {
             println!("Skipping {} because it doesn't have children", filename);
             return;
@@ -218,6 +225,30 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
 
     let start_time = std::time::Instant::now();
 
+    if let Some(tree_path) = &options.lod_tree {
+        let t0 = std::time::Instant::now();
+        match splats.load_lod_tree(tree_path) {
+            Ok(n_orig) => {
+                println!(
+                    "Loaded lod-tree {} in {:.1}s ({} splats)",
+                    tree_path, t0.elapsed().as_secs_f64(), splats.len());
+                let lod_base = match method {
+                    BuildLodMethod::BhattLod { lod_base } => lod_base,
+                    _ => 1.75,
+                };
+                bhatt_lod::finalize_lod_tree(
+                    &mut splats, n_orig, lod_base, |s| println!("{}", s));
+            },
+            Err(e) => {
+                eprintln!("lod-tree load failed: {}", e);
+                return;
+            }
+        }
+        description.insert(
+            "lod_tree".to_string(),
+            serde_json::Value::String(tree_path.clone()),
+        );
+    } else {
     match method {
         BuildLodMethod::TinyLod { lod_base } => {
             let merge_filter = false;
@@ -228,8 +259,10 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
         },
         _ => unreachable!()
     }
+    }
 
     let lod_duration = start_time.elapsed();
+    println!("LOD tree done in {:.1}s ({} splats)", lod_duration.as_secs_f64(), splats.len());
     description.insert("lod_duration".to_string(), serde_json::Number::from_f64(lod_duration.as_secs_f64()).into());
 
     let final_splat_count = splats.len();
@@ -240,6 +273,7 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
     chunk_tree::chunk_tree(&mut splats, 0, |s| println!("{}", s));
 
     let chunk_duration = start_time.elapsed();
+    println!("Chunk ordering done in {:.1}s", chunk_duration.as_secs_f64());
     description.insert("chunk_duration".to_string(), serde_json::Number::from_f64(chunk_duration.as_secs_f64()).into());
 
     let num_sh = TsplatArray::max_sh_degree(&splats);
@@ -297,7 +331,9 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
         }
     }
 
+    let t0 = std::time::Instant::now();
     splats.encode_lod_opacity();
+    println!("encode_lod_opacity in {:.1}s", t0.elapsed().as_secs_f64());
 
     if options.inflate {
         for i in 0..splats.len() {
@@ -333,7 +369,9 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
             });
             description.insert("input_encoding".to_string(), input_encoding);
 
+            let t0 = std::time::Instant::now();
             encoder.resolve_encoding();
+            println!("resolve_encoding in {:.1}s", t0.elapsed().as_secs_f64());
             let resolved_encoding = serde_json::json!({
                 "center": encoder.center_encoding,
                 "alpha": encoder.alpha_encoding,
@@ -358,6 +396,7 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
             let filename_ext = format!("{}.rad", output_filename);
             let mut writer = BufWriter::new(File::create(&filename_ext).unwrap());
 
+            let encode_start = std::time::Instant::now();
             if options.output == BuildLodOutput::Rad {
                 encoder.encode(&mut writer).unwrap();
             } else {
@@ -372,7 +411,7 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
                     println!("Wrote {} ({} bytes)", filename, chunk.len());
                 }
             }
-            println!("Wrote {}", filename_ext);
+            println!("Wrote {} (encode+write in {:.1}s)", filename_ext, encode_start.elapsed().as_secs_f64());
         },
         BuildLodOutput::Spz => {
             let encoder = SpzEncoder::new(splats);
@@ -414,6 +453,7 @@ fn show_usage_exit() {
     eprintln!("  [--within-dist=<x>,<y>,<z>,<radius>]            // Crop input file to within radius of a point");
     eprintln!("  [--skip-validate]                               // Skip validation of input file");
     eprintln!("  [--inflate]                                     // Inflate scales to output normal splat opacity 0..1");
+    eprintln!("  [--lod-tree=<path>]                             // Load a precomputed GPU LOD tree (.lodtree binary) instead of computing");
     eprintln!("  [--cluster-sh[=<iterations>]]                   // Cluster SH coefficients into <=64K codebook (default 10 iterations)");
     eprintln!("  [--cluster-sh-cpu[=<iterations>]]               // Cluster SH coefficients using CPU");
     eprintln!("  [--cluster-sh-f16[=auto,true,false]]            // Force GPU SH coefficients to use float16 (default if available)");
@@ -557,6 +597,11 @@ fn main() {
         if arg == "--skip-validate" {
             options.skip_validate = true;
             println!("Using --skip-validate: Skip validation of input file");
+            continue;
+        }
+        if let Some(rest) = arg.strip_prefix("--lod-tree=") {
+            options.lod_tree = Some(rest.to_string());
+            println!("Using --lod-tree: GPU-computed LOD tree from {}", rest);
             continue;
         }
         if arg == "--inflate" {

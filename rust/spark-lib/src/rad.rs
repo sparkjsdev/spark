@@ -544,11 +544,21 @@ impl<T: SplatGetter> RadEncoder<T> {
         let mut chunks = Vec::with_capacity(num_chunks);
         let mut chunk_ranges = Vec::with_capacity(num_chunks);
         let mut offset: u64 = 0;
+        let encode_start = std::time::Instant::now();
+        // Report at ~5% intervals (and always the last chunk) so long encodes
+        // show live progress instead of a silent stretch.
+        let report_every = (num_chunks / 20).max(1);
 
         for chunk_index in 0..num_chunks {
             let base = chunk_index * CHUNK_SIZE;
             let count = (num_splats - base).min(CHUNK_SIZE);
             let chunk = self.encode_chunk(base, count, &encoding, &mut buffer, &mut buffer_u16, &mut buffer_usize)?;
+            if chunk_index % report_every == 0 || chunk_index + 1 == num_chunks {
+                println!("encoded chunk {}/{} ({:.0}% · {:.1}s elapsed)",
+                    chunk_index + 1, num_chunks,
+                    (chunk_index + 1) as f64 / num_chunks as f64 * 100.0,
+                    encode_start.elapsed().as_secs_f64());
+            }
 
             let filename = if chunk_prefix.is_empty() { None } else {
                 Some(format!("{}{}.radc", chunk_prefix, chunk_index))
