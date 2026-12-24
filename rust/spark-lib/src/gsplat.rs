@@ -452,50 +452,71 @@ impl TsplatArray for GsplatArray {
     }
 
     fn load_lod_tree(&mut self, path: &str) -> Result<usize, String> {
-        let buf = std::fs::read(path).map_err(|e| e.to_string())?;
-        if buf.len() < 24 {
+        use std::io::{Read, Seek, SeekFrom};
+        // stream the file in batches instead of fs::read — a whole-file
+        // buffer doubles peak RSS on >100M-node trees and gets OOM-killed
+        let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let flen = f.metadata().map_err(|e| e.to_string())?.len() as usize;
+        let read_at = |f: &mut std::fs::File, buf: &mut [u8], off: u64| {
+            f.seek(SeekFrom::Start(off))
+                .and_then(|_| f.read_exact(buf))
+                .map_err(|e| e.to_string())
+        };
+        if flen < 24 {
             return Err("lod-tree file too short".to_string());
         }
-        let n = u64::from_le_bytes(buf[0..8].try_into().unwrap()) as usize;
-        let n_orig = u64::from_le_bytes(buf[8..16].try_into().unwrap()) as usize;
-        let e = u64::from_le_bytes(buf[16..24].try_into().unwrap()) as usize;
+        let mut hdr = [0u8; 24];
+        read_at(&mut f, &mut hdr, 0)?;
+        let n = u64::from_le_bytes(hdr[0..8].try_into().unwrap()) as usize;
+        let n_orig = u64::from_le_bytes(hdr[8..16].try_into().unwrap()) as usize;
+        let e = u64::from_le_bytes(hdr[16..24].try_into().unwrap()) as usize;
         // layout: pos f32 n*3 | sigma f32 n*3 | quat f32 n*4 (xyzw)
         //       | rgb f32 n*3 | alpha f32 n | edges i64 e*2 (parent,child)
         let need = 24 + n * (12 + 12 + 16 + 12 + 4) + e * 16;
-        if buf.len() != need {
+        if flen != need {
             return Err(format!(
-                "lod-tree size mismatch: {} bytes, expected {}", buf.len(), need));
+                "lod-tree size mismatch: {} bytes, expected {}", flen, need));
         }
-        let mut off = 24usize;
-        macro_rules! f32s {
-            ($cnt:expr) => {{
-                let s = &buf[off..off + $cnt * 4];
-                off += $cnt * 4;
-                s
-            }};
-        }
-        let pos = f32s!(n * 3);
-        let sig = f32s!(n * 3);
-        let quat = f32s!(n * 4);
-        let rgb = f32s!(n * 3);
-        let alpha = f32s!(n);
+        let o_pos = 24u64;
+        let o_sig = o_pos + (n * 12) as u64;
+        let o_quat = o_sig + (n * 12) as u64;
+        let o_rgb = o_quat + (n * 16) as u64;
+        let o_alpha = o_rgb + (n * 12) as u64;
+        let o_edges = o_alpha + (n * 4) as u64;
         let f32_at = |b: &[u8], i: usize| {
             f32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap())
         };
+        // free the retained input splats BEFORE allocating the tree
         self.splats.clear();
         self.splats.reserve(n);
-        for i in 0..n {
-            self.splats.push(Gsplat::new(
-                Vec3A::new(f32_at(pos, i * 3), f32_at(pos, i * 3 + 1),
-                           f32_at(pos, i * 3 + 2)),
-                f32_at(alpha, i),
-                Vec3A::new(f32_at(rgb, i * 3), f32_at(rgb, i * 3 + 1),
-                           f32_at(rgb, i * 3 + 2)),
-                Vec3A::new(f32_at(sig, i * 3), f32_at(sig, i * 3 + 1),
-                           f32_at(sig, i * 3 + 2)),
-                Quat::from_xyzw(f32_at(quat, i * 4), f32_at(quat, i * 4 + 1),
-                                f32_at(quat, i * 4 + 2), f32_at(quat, i * 4 + 3)),
-            ));
+        const BATCH: usize = 1 << 22;
+        let mut pbuf = vec![0u8; BATCH * 12];
+        let mut sbuf = vec![0u8; BATCH * 12];
+        let mut qbuf = vec![0u8; BATCH * 16];
+        let mut cbuf = vec![0u8; BATCH * 12];
+        let mut abuf = vec![0u8; BATCH * 4];
+        let mut lo = 0usize;
+        while lo < n {
+            let cnt = BATCH.min(n - lo);
+            read_at(&mut f, &mut pbuf[..cnt * 12], o_pos + (lo * 12) as u64)?;
+            read_at(&mut f, &mut sbuf[..cnt * 12], o_sig + (lo * 12) as u64)?;
+            read_at(&mut f, &mut qbuf[..cnt * 16], o_quat + (lo * 16) as u64)?;
+            read_at(&mut f, &mut cbuf[..cnt * 12], o_rgb + (lo * 12) as u64)?;
+            read_at(&mut f, &mut abuf[..cnt * 4], o_alpha + (lo * 4) as u64)?;
+            for j in 0..cnt {
+                self.splats.push(Gsplat::new(
+                    Vec3A::new(f32_at(&pbuf, j * 3), f32_at(&pbuf, j * 3 + 1),
+                               f32_at(&pbuf, j * 3 + 2)),
+                    f32_at(&abuf, j),
+                    Vec3A::new(f32_at(&cbuf, j * 3), f32_at(&cbuf, j * 3 + 1),
+                               f32_at(&cbuf, j * 3 + 2)),
+                    Vec3A::new(f32_at(&sbuf, j * 3), f32_at(&sbuf, j * 3 + 1),
+                               f32_at(&sbuf, j * 3 + 2)),
+                    Quat::from_xyzw(f32_at(&qbuf, j * 4), f32_at(&qbuf, j * 4 + 1),
+                                    f32_at(&qbuf, j * 4 + 2), f32_at(&qbuf, j * 4 + 3)),
+                ));
+            }
+            lo += cnt;
         }
         self.sh1.clear();
         self.sh2.clear();
@@ -503,11 +524,18 @@ impl TsplatArray for GsplatArray {
         self.max_sh_degree = 0;
         self.children.clear();
         self.children.resize_with(n, SmallVec::new);
-        for j in 0..e {
-            let b = &buf[off + j * 16..off + j * 16 + 16];
-            let p = i64::from_le_bytes(b[0..8].try_into().unwrap()) as usize;
-            let c = i64::from_le_bytes(b[8..16].try_into().unwrap()) as usize;
-            self.children[p].push(c);
+        let mut ebuf = vec![0u8; BATCH * 16];
+        let mut lo = 0usize;
+        while lo < e {
+            let cnt = BATCH.min(e - lo);
+            read_at(&mut f, &mut ebuf[..cnt * 16], o_edges + (lo * 16) as u64)?;
+            for j in 0..cnt {
+                let b = &ebuf[j * 16..j * 16 + 16];
+                let p = i64::from_le_bytes(b[0..8].try_into().unwrap()) as usize;
+                let c = i64::from_le_bytes(b[8..16].try_into().unwrap()) as usize;
+                self.children[p].push(c);
+            }
+            lo += cnt;
         }
         Ok(n_orig)
     }
