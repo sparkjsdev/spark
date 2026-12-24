@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import { describe, expect, test, vi } from "vitest";
 import { PackedSplats } from "../../src/PackedSplats.js";
-import { SparkRenderer } from "../../src/SparkRenderer.js";
+import {
+  SparkRenderer,
+  type SparkRendererOptions,
+} from "../../src/SparkRenderer.js";
 import { SplatGenerator } from "../../src/SplatGenerator.js";
 import { SplatMesh } from "../../src/SplatMesh.js";
 import { Dyno, dynoBlock } from "../../src/dyno/base.js";
@@ -28,10 +31,23 @@ type Sort = { mappingVersion: number; version: number };
 const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // A renderer on a still scene, with each sort held at the sort worker.
-async function setup(...meshes: THREE.Object3D[]) {
+async function setup(
+  ...options:
+    | THREE.Object3D[]
+    | [Partial<SparkRendererOptions>, ...THREE.Object3D[]]
+) {
+  const rendererOptions =
+    options.length > 0 && !(options[0] instanceof THREE.Object3D)
+      ? options.shift()
+      : {};
+  const meshes = options as THREE.Object3D[];
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
-  const spark = new SparkRenderer({ renderer: stubRenderer, enableLod: false });
+  const spark = new SparkRenderer({
+    renderer: stubRenderer,
+    enableLod: false,
+    ...rendererOptions,
+  });
   spark.readPause = 0;
   scene.add(spark, camera, ...meshes);
 
@@ -220,7 +236,7 @@ test("a camera drawn with setViewport is sized by that viewport", async () => {
 });
 
 describe("a LoD tree that fails to initialize", () => {
-  async function render(...lodTrees: unknown[]) {
+  async function render(...lodTrees: Uint32Array[]) {
     const { spark, frame } = await setup(
       ...lodTrees.map(
         (lodTree) =>
@@ -251,7 +267,7 @@ describe("a LoD tree that fails to initialize", () => {
       slice: vi.fn(() => {
         throw new RangeError("Array buffer allocation failed");
       }),
-    };
+    } as unknown as Uint32Array;
     const { spark, frame, error } = await render(failing, new Uint32Array(4));
 
     await frame();
@@ -420,7 +436,7 @@ describe("a disposed SparkRenderer", () => {
   test("creates no sort worker when disposed during the readback", async () => {
     const { spark, camera, frame } = await setup(splatGenerator(64));
     vi.spyOn(stubRenderer, "readRenderTargetPixelsAsync").mockImplementation(
-      async () => spark.dispose(),
+      async () => spark.dispose() as unknown as Promise<THREE.TypedArray>,
     );
     camera.position.x += 1;
 
@@ -473,4 +489,27 @@ describe("a disposed SparkRenderer", () => {
 
     await expectNoUnhandledRejection(frame);
   });
+});
+
+test("updates timer created by SparkRenderer each frame", async () => {
+  const { spark, frame } = await setup(splatGenerator(8));
+  const update = vi.spyOn(spark.timer, "update");
+
+  await frame();
+
+  expect(update).toHaveBeenCalled();
+});
+
+test("does not update timer passed by app to SparkRenderer", async () => {
+  const appOwnedTimer = new THREE.Timer();
+  const { spark, frame } = await setup(
+    { timer: appOwnedTimer },
+    splatGenerator(8),
+  );
+  const update = vi.spyOn(spark.timer, "update");
+
+  await frame();
+
+  expect(spark.timer).toBe(appOwnedTimer);
+  expect(update).not.toHaveBeenCalled();
 });
