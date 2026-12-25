@@ -834,7 +834,7 @@
         const next = worldCache.getImmediate(WORLDS[target]);
         if (next) {
           if (curWorld == null) {
-            world.splats = world.packedSplats = next;
+            world.packedSplats = next;
             curWorld = target;
             updateSceneEffect(WORLDS[curWorld]);
           } else {
@@ -860,7 +860,7 @@
               const done = t >= 1.0;
               if (done) {
                 curWorld = target;
-                world.splats = world.packedSplats = next;
+                world.packedSplats = next;
                 world.objectModifier = undefined;
                 idleBee.position.z -= renderer.xr.isPresenting ? idleBeeTranslate.value : 0;
                 world.updateGenerator();

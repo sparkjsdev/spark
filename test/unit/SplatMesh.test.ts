@@ -95,3 +95,19 @@ describe("SplatMesh.getBoundingBox", () => {
     expect(box.max.toArray()).toEqual([1, 2, 3]);
   });
 });
+
+describe("SplatMesh.splats", () => {
+  test("follows packedSplats and extSplats assigned to the mesh", () => {
+    const mesh = new SplatMesh();
+
+    const packedSplats = new PackedSplats();
+    mesh.packedSplats = packedSplats;
+    expect(mesh.splats).toBe(packedSplats);
+    expect(mesh.extSplats).toBeUndefined();
+
+    const extSplats = new ExtSplats();
+    mesh.extSplats = extSplats;
+    expect(mesh.splats).toBe(extSplats);
+    expect(mesh.packedSplats).toBeUndefined();
+  });
+});
