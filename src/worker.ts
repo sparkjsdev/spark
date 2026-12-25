@@ -126,7 +126,7 @@ async function decodeBytesUrl<T>({
 
   if (fileBytes) {
     readStream = new ReadableStream({
-      start(controller) {
+      pull(controller) {
         controller.enqueue(fileBytes);
         controller.close();
       },
