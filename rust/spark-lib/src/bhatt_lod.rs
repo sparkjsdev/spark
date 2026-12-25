@@ -32,7 +32,8 @@ pub fn compute_lod_tree<TA: TsplatArray>(splats: &mut TA, lod_base: f32, logger:
     let mut level = level_min;
     let mut frontier = 0;
     let mut active = BinaryHeap::new();
-    let mut cells = AHashMap::<I64Vec3, SmallVec<[usize; 8]>>::new();
+    // Keep sparse cells small. Crowded cells can still grow beyond the inline slots.
+    let mut cells = AHashMap::<I64Vec3, SmallVec<[usize; 2]>>::new();
 
     loop {
         let step = MERGE_BASE.powf(level as f32);
@@ -138,12 +139,16 @@ pub fn compute_lod_tree<TA: TsplatArray>(splats: &mut TA, lod_base: f32, logger:
         }
     }
 
+    // The grid and heap retain their peak capacities even after the last merge.
+    drop(cells);
+    drop(active);
+    drop(is_active);
+
     let root_index = splats.len() - 1;
     logger(&format!("Root index: {}", root_index));
     logger(&format!("Root splat: {:?}", splats.get(root_index)));
 
-    let mut to_output = Vec::with_capacity(splats.len() * 2 - 1);
-    // to_output.resize(splats.len(), true);
+    let mut to_output = Vec::with_capacity(splats.len());
     to_output.resize(initial_len, true);
     to_output.resize(splats.len(), false);
     to_output[root_index] = true;
@@ -192,7 +197,8 @@ pub fn compute_lod_tree<TA: TsplatArray>(splats: &mut TA, lod_base: f32, logger:
     logger(&format!("Output set: {} / {}", output_count, splats.len()));
     logger(&format!("LoD growth factor: {}", output_count as f32 / initial_len as f32));
 
-    let mut indices = Vec::new();
+    // The permutation includes discarded nodes until the final truncation.
+    let mut indices = Vec::with_capacity(splats.len());
 
     fn recurse_indices<TA: TsplatArray>(
         splats: &mut TA, index: usize, _to_output: &Vec<bool>, indices: &mut Vec<usize>,
@@ -247,6 +253,8 @@ pub fn compute_lod_tree<TA: TsplatArray>(splats: &mut TA, lod_base: f32, logger:
         }
     }
 
+    drop(to_output);
+    drop(frontier);
     splats.permute(&indices);
     splats.truncate(output_count);
     logger(&format!("Truncated to output_count={}", output_count));
@@ -264,4 +272,47 @@ pub fn compute_lod_tree<TA: TsplatArray>(splats: &mut TA, lod_base: f32, logger:
     logger(&format!("Average children per interior splat: {}", avg_children));
 
     logger(&format!("Root #children: {}", splats.get_children(0).len()));
+}
+
+#[cfg(all(test, feature = "gsplat"))]
+mod tests {
+    use super::*;
+    use crate::gsplat::{Gsplat, GsplatArray};
+    use glam::{Quat, Vec3A};
+
+    #[test]
+    fn crowded_cell_preserves_leaves_after_pruning() {
+        for count in [0, 1, 2, 3, 8, 9, 32] {
+            let mut splats = GsplatArray::new();
+            // All splats start in one cell. Distinct colors identify the original leaves.
+            let mut expected = Vec::new();
+            for i in 0..count {
+                let color = Vec3A::splat(i as f32 / 32.0);
+                let splat = Gsplat::new(Vec3A::ZERO, 0.5, color, Vec3A::ONE, Quat::IDENTITY);
+                expected.push(splat.rgb);
+                splats.push_splat(splat, None, None, None);
+            }
+            compute_lod_tree(&mut splats, 1.75, |_| {});
+            if count == 0 {
+                assert_eq!(splats.len(), 0);
+                continue;
+            }
+
+            let mut seen = vec![false; splats.len()];
+            let mut pending = vec![0];
+            let mut leaves = Vec::new();
+            while let Some(index) = pending.pop() {
+                assert!(!seen[index], "node reached more than once");
+                seen[index] = true;
+                let children = &splats.children[index];
+                if children.is_empty() {
+                    leaves.push(splats.splats[index].rgb);
+                }
+                pending.extend(children.iter().copied());
+            }
+            leaves.sort_by_key(|rgb| rgb[0].to_bits());
+            assert_eq!(leaves, expected);
+            assert!(seen.into_iter().all(|reachable| reachable));
+        }
+    }
 }
