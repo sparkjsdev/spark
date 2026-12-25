@@ -371,4 +371,29 @@ mod ply_tests {
         let got2 = out.sh2[0].to_array();
         for i in 0..15 { assert!(approx(got2[i], sh2_vals[i], 3e-4), "sh2[{}] {} vs {}", i, got2[i], sh2_vals[i]); }
     }
+
+    #[test]
+    fn ply_point_cloud_sized_type_names() {
+        // Sized type names, like the uint8 colors meshio writes
+        let mut bytes = b"ply\nformat binary_little_endian 1.0\nelement vertex 2\n\
+            property float32 x\nproperty float32 y\nproperty float32 z\n\
+            property uint8 red\nproperty uint8 green\nproperty uint8 blue\nend_header\n".to_vec();
+        for (xyz, rgb) in [([1.0f32, 2.0, 3.0], [255u8, 0, 51]), ([-0.5, 0.25, 4.0], [0, 102, 255])] {
+            for v in xyz { bytes.extend_from_slice(&v.to_le_bytes()); }
+            bytes.extend_from_slice(&rgb);
+        }
+
+        let mut dec = PlyDecoder::new(GsplatArray::new());
+        dec.push(&bytes).expect("push ok");
+        dec.finish().expect("finish ok");
+        let out = dec.into_splats();
+
+        assert_eq!(out.len(), 2);
+        let splat = &out.splats[1];
+        assert_eq!(splat.center.to_array(), [-0.5, 0.25, 4.0]);
+        let rgb = splat.rgb.map(|c| c.to_f32());
+        for (got, want) in rgb.iter().zip([0.0, 0.4, 1.0]) {
+            assert!(approx(*got, want, 1e-3), "rgb {:?}", rgb);
+        }
+    }
 }

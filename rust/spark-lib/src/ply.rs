@@ -411,15 +411,17 @@ struct ParsedHeader {
 }
 
 fn parse_property_type(s: &str) -> anyhow::Result<PlyPropertyType> {
+    // Accept the sized type names (int8 to float64) too, which some writers
+    // use, e.g. meshio for uint8 colors.
     let ty = match s {
-        "char" => PlyPropertyType::Char,
-        "uchar" => PlyPropertyType::Uchar,
-        "short" => PlyPropertyType::Short,
-        "ushort" => PlyPropertyType::Ushort,
-        "int" => PlyPropertyType::Int,
-        "uint" => PlyPropertyType::Uint,
-        "float" => PlyPropertyType::Float,
-        "double" => PlyPropertyType::Double,
+        "char" | "int8" => PlyPropertyType::Char,
+        "uchar" | "uint8" => PlyPropertyType::Uchar,
+        "short" | "int16" => PlyPropertyType::Short,
+        "ushort" | "uint16" => PlyPropertyType::Ushort,
+        "int" | "int32" => PlyPropertyType::Int,
+        "uint" | "uint32" => PlyPropertyType::Uint,
+        "float" | "float32" => PlyPropertyType::Float,
+        "double" | "float64" => PlyPropertyType::Double,
         _ => return Err(anyhow!("Unsupported PLY property type: {}", s)),
     };
     Ok(ty)
