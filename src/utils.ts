@@ -88,13 +88,24 @@ function toHalfJS(f: number): number {
     }
     // Convert to subnormal: add the implicit leading 1 to the fraction,
     // then shift to align with the half-precision's 10 fraction bits.
-    const subFrac = (frac | 0x800000) >> (1 - newExp + 13);
-    return halfSign | subFrac;
+    const mant = frac | 0x800000;
+    const shift = 1 - newExp + 13;
+    const subFrac = mant >> shift;
+    return halfSign | roundHalfBits(subFrac, mant & ((1 << shift) - 1), shift);
   }
 
   // Normalized half-precision number: shift fraction to fit into 10 bits.
   const halfFrac = frac >> 13;
-  return halfSign | (newExp << 10) | halfFrac;
+  return roundHalfBits(halfSign | (newExp << 10) | halfFrac, frac & 0x1fff, 13);
+}
+
+// Round to nearest, ties to even, like Float16Array. A carry out of the
+// fraction moves to the next exponent, or to Infinity past the largest half.
+function roundHalfBits(half: number, dropped: number, droppedBits: number) {
+  const halfway = 1 << (droppedBits - 1);
+  return dropped > halfway || (dropped === halfway && (half & 1) === 1)
+    ? half + 1
+    : half;
 }
 
 // Convert a float16 stored as a uint16 number back to a float32.
