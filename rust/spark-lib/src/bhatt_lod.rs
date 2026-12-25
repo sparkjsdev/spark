@@ -7,18 +7,35 @@ use smallvec::{SmallVec, smallvec};
 
 use crate::tsplat::{Tsplat, TsplatArray};
 
+#[cfg(feature = "gsplat")]
+mod compact;
+#[cfg(feature = "gsplat")]
+pub use compact::{compute_compact_lod, CompactLod};
+
 const MERGE_BASE: f32 = 2.0;
 
 pub fn compute_lod_tree<TA: TsplatArray>(splats: &mut TA, lod_base: f32, logger: impl Fn(&str)) {
+    build(splats, &logger, |s| s.prepare_children(),
+        |s, _, pair| s.new_merged(&pair, 0.0),
+        |s, n, ()| finalize(s, n, lod_base, &logger));
+}
+
+// Both storage paths must visit precisely the same cells, in the same order.
+fn build<TA: TsplatArray, Edges, Output: Default>(
+    splats: &mut TA, logger: &impl Fn(&str),
+    prepare: impl FnOnce(&mut TA) -> Edges,
+    mut merge: impl FnMut(&mut TA, &mut Edges, [usize; 2]) -> usize,
+    finish: impl FnOnce(&mut TA, usize, Edges) -> Output,
+) -> Output {
     let initial_len = splats.len();
     logger(&format!("bhatt_lod::compute_lod_tree: initial_len={}", initial_len));
 
     if initial_len == 0 {
-        return;
+        return Output::default();
     }
 
     splats.sort_by(|s| s.feature_size());
-    splats.prepare_children();
+    let mut edges = prepare(splats);
     logger("Sorted and prepared splats");
 
     let mut is_active = Vec::with_capacity(splats.len() * 2 - 1);
@@ -95,7 +112,7 @@ pub fn compute_lod_tree<TA: TsplatArray>(splats: &mut TA, lod_base: f32, logger:
 
             if best.0 != usize::MAX {
                 let best_neighbor = best.0;
-                let merged = splats.new_merged(&[index, best_neighbor], 0.0);
+                let merged = merge(splats, &mut edges, [index, best_neighbor]);
                 // if (merged % 10000) == 0 {
                 //     logger(&format!("merged: {}", merged));
                 // }
@@ -141,6 +158,11 @@ pub fn compute_lod_tree<TA: TsplatArray>(splats: &mut TA, lod_base: f32, logger:
     let root_index = splats.len() - 1;
     logger(&format!("Root index: {}", root_index));
     logger(&format!("Root splat: {:?}", splats.get(root_index)));
+    finish(splats, initial_len, edges)
+}
+
+fn finalize<TA: TsplatArray>(splats: &mut TA, initial_len: usize, lod_base: f32, logger: &impl Fn(&str)) {
+    let root_index = splats.len() - 1;
 
     let mut to_output = Vec::with_capacity(splats.len() * 2 - 1);
     // to_output.resize(splats.len(), true);

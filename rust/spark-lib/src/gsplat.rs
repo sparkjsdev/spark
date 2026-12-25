@@ -230,63 +230,8 @@ pub struct GsplatArray {
     pub sh3: Vec<GsplatSH3>,
 }
 
-impl TsplatArray for GsplatArray {
-    type Splat<'a> = &'a Gsplat;
-    type SplatMut<'a> = &'a mut Gsplat;
-
-    fn new_capacity(capacity: usize, max_sh_degree: usize) -> Self {
-        assert!(max_sh_degree <= 3, "SH degrees must be between 0 and 3");
-        Self {
-            max_sh_degree,
-            splats: Vec::with_capacity(capacity),
-            children: Vec::new(), //Vec::with_capacity(capacity),
-            sh1: Vec::with_capacity(if max_sh_degree >= 1 { capacity } else { 0 }),
-            sh2: Vec::with_capacity(if max_sh_degree >= 2 { capacity } else { 0 }),
-            sh3: Vec::with_capacity(if max_sh_degree >= 3 { capacity } else { 0 }),
-        }
-    }
-
-    fn max_sh_degree(&self) -> usize {
-        self.max_sh_degree
-    }
-
-    fn clamp_sh_degree(&mut self, max_sh_degree: usize) {
-        assert!(max_sh_degree <= 3, "SH degrees must be between 0 and 3");
-        let max_sh_degree = max_sh_degree.min(self.max_sh_degree);
-
-        if max_sh_degree < 3 {
-            self.sh3.clear();
-        }
-        if max_sh_degree < 2 {
-            self.sh2.clear();
-        }
-        if max_sh_degree < 1 {
-            self.sh1.clear();
-        }
-        self.max_sh_degree = max_sh_degree;
-    }
-
-    fn len(&self) -> usize {
-        self.splats.len()
-    }
-
-    fn get(&self, index: usize) -> &Gsplat {
-        &self.splats[index]
-    }
-
-    fn get_mut(&mut self, index: usize) -> &mut Gsplat {
-        &mut self.splats[index]
-    }
-
-    fn prepare_children(&mut self) {
-        self.children.resize_with(self.len(), SmallVec::new);
-    }
-
-    fn has_children(&self) -> bool {
-        !self.children.is_empty()
-    }
-
-    fn new_merged(&mut self, indices: &[usize], step: f32) -> usize {
+impl GsplatArray {
+    pub(crate) fn merge_attributes(&mut self, indices: &[usize], step: f32) -> usize {
         let new_index = self.splats.len();
 
         let mut weights: SmallVec<[f32; 32]> = indices.iter().map(|&index| {
@@ -403,7 +348,6 @@ impl TsplatArray for GsplatArray {
         };
 
         self.splats.push(Gsplat::new(center, opacity, rgb, scales, quaternion));
-        self.children.push(indices.iter().copied().collect());
 
         if self.max_sh_degree >= 1 {
             let mut total = [Vec3A::ZERO; 3];
@@ -445,6 +389,69 @@ impl TsplatArray for GsplatArray {
         }
 
         new_index
+    }
+}
+
+impl TsplatArray for GsplatArray {
+    type Splat<'a> = &'a Gsplat;
+    type SplatMut<'a> = &'a mut Gsplat;
+
+    fn new_capacity(capacity: usize, max_sh_degree: usize) -> Self {
+        assert!(max_sh_degree <= 3, "SH degrees must be between 0 and 3");
+        Self {
+            max_sh_degree,
+            splats: Vec::with_capacity(capacity),
+            children: Vec::new(), //Vec::with_capacity(capacity),
+            sh1: Vec::with_capacity(if max_sh_degree >= 1 { capacity } else { 0 }),
+            sh2: Vec::with_capacity(if max_sh_degree >= 2 { capacity } else { 0 }),
+            sh3: Vec::with_capacity(if max_sh_degree >= 3 { capacity } else { 0 }),
+        }
+    }
+
+    fn max_sh_degree(&self) -> usize {
+        self.max_sh_degree
+    }
+
+    fn clamp_sh_degree(&mut self, max_sh_degree: usize) {
+        assert!(max_sh_degree <= 3, "SH degrees must be between 0 and 3");
+        let max_sh_degree = max_sh_degree.min(self.max_sh_degree);
+
+        if max_sh_degree < 3 {
+            self.sh3.clear();
+        }
+        if max_sh_degree < 2 {
+            self.sh2.clear();
+        }
+        if max_sh_degree < 1 {
+            self.sh1.clear();
+        }
+        self.max_sh_degree = max_sh_degree;
+    }
+
+    fn len(&self) -> usize {
+        self.splats.len()
+    }
+
+    fn get(&self, index: usize) -> &Gsplat {
+        &self.splats[index]
+    }
+
+    fn get_mut(&mut self, index: usize) -> &mut Gsplat {
+        &mut self.splats[index]
+    }
+
+    fn prepare_children(&mut self) {
+        self.children.resize_with(self.len(), SmallVec::new);
+    }
+
+    fn has_children(&self) -> bool {
+        !self.children.is_empty()
+    }
+
+    fn new_merged(&mut self, indices: &[usize], step: f32) -> usize {
+        let parent = self.merge_attributes(indices, step);
+        self.children.push(indices.iter().copied().collect());
+        parent
     }
 
     fn set_children(&mut self, parent: usize, children: &[usize]) {

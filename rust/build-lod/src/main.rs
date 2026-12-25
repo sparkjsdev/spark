@@ -1,3 +1,5 @@
+mod compact_rad;
+
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 
@@ -87,16 +89,19 @@ fn process_file_lod(filename: &str, options: &BuildLodOptions) {
     match options.tsplat {
         BuildLodTsplat::Gsplat => {
             let splats = GsplatArray::new();
-            process_file_lod_tsplat(filename, options, splats)
+            process_file_lod_tsplat(filename, options, splats, |s| Some(s))
         },
         BuildLodTsplat::Csplat => {
             let splats = CsplatArray::new_encoding(options.splat_encoding.clone());
-            process_file_lod_tsplat(filename, options, splats)
+            process_file_lod_tsplat(filename, options, splats, |_| None)
         }
     }
 }
 
-fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filename: &str, options: &BuildLodOptions, splats: TS) {
+fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(
+    filename: &str, options: &BuildLodOptions, splats: TS,
+    as_gsplat: fn(&mut TS) -> Option<&mut GsplatArray>,
+) {
     let mut decoder = MultiDecoder::new(splats, None, Some(filename));
     let mut splats = match read_file_chunks(filename, &mut decoder) {
         Ok(_) => {
@@ -218,13 +223,21 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
 
     let start_time = std::time::Instant::now();
 
+    let mut ranges = None;
     match method {
         BuildLodMethod::TinyLod { lod_base } => {
             let merge_filter = false;
             tiny_lod::compute_lod_tree(&mut splats, lod_base, merge_filter, |s| println!("{}", s));
         },
         BuildLodMethod::BhattLod { lod_base } => {
-            bhatt_lod::compute_lod_tree(&mut splats, lod_base, |s| println!("{}", s));
+            if options.output.is_rad() {
+                ranges = as_gsplat(&mut splats).and_then(|gs| {
+                    bhatt_lod::compute_compact_lod(gs, lod_base, |s| println!("{}", s))
+                });
+            }
+            if ranges.is_none() {
+                bhatt_lod::compute_lod_tree(&mut splats, lod_base, |s| println!("{}", s));
+            }
         },
         _ => unreachable!()
     }
@@ -237,7 +250,12 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
 
     let start_time = std::time::Instant::now();
 
-    chunk_tree::chunk_tree(&mut splats, 0, |s| println!("{}", s));
+    if let Some(tree) = ranges.as_mut() {
+        let gs = as_gsplat(&mut splats).expect("compact LoD requires Gsplat storage");
+        tree.chunk(gs, |s| println!("{}", s));
+    } else {
+        chunk_tree::chunk_tree(&mut splats, 0, |s| println!("{}", s));
+    }
 
     let chunk_duration = start_time.elapsed();
     description.insert("chunk_duration".to_string(), serde_json::Number::from_f64(chunk_duration.as_secs_f64()).into());
@@ -316,7 +334,7 @@ fn process_file_lod_tsplat<TS: SplatReceiver + TsplatArray + SplatGetter>(filena
 
     match options.output {
         BuildLodOutput::Rad | BuildLodOutput::RadChunked => {
-            let mut encoder = RadEncoder::new(splats);
+            let mut encoder = RadEncoder::new(compact_rad::Getter { splats, ranges });
             if let Some(sh_clusters) = sh_clusters {
                 encoder = encoder.with_sh_clusters(sh_clusters);
             }

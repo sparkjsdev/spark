@@ -406,6 +406,20 @@ pub fn older_chunk_tree<TA: TsplatArray>(splats: &mut TA, root: usize, logger: i
 }
 
 pub fn chunk_tree_size<TA: TsplatArray>(splats: &mut TA, root: usize, logger: impl Fn(&str)) {
+    let indices = chunk_order(splats, root, logger, &mut (),
+        |s, _, p| s.get_children(p).into_iter(),
+        |s, _, p, range| {
+            let children: SmallVec<[usize; 8]> = range.collect();
+            s.set_children(p, &children);
+        });
+    splats.permute(&indices);
+}
+
+pub(crate) fn chunk_order<TA: TsplatArray, Edges, Children: ExactSizeIterator<Item = usize>>(
+    splats: &mut TA, root: usize, logger: impl Fn(&str), edges: &mut Edges,
+    get: impl Fn(&TA, &Edges, usize) -> Children,
+    set: impl Fn(&mut TA, &mut Edges, usize, std::ops::Range<usize>),
+) -> Vec<usize> {
     let mut indices = Vec::new();
     indices.push(root);
 
@@ -422,14 +436,13 @@ pub fn chunk_tree_size<TA: TsplatArray>(splats: &mut TA, root: usize, logger: im
         let end_index = (start_index + MIN_BATCH_SIZE).div_ceil(BATCH_SIZE) * BATCH_SIZE;
     
         while let Some((OrderedFloat(size), parent)) = priority.pop() {
-            let children = splats.get_children(parent);
+            let children = get(splats, edges, parent);
             if (indices.len() + children.len()) > end_index {
                 priority.push((OrderedFloat(size), parent));
                 logger(&format!("output batch chunk, chunk_rel = {}", indices.len() as f32 / 65536.0));
                 break;
             }
-            let new_children: SmallVec<[usize; 8]> = (indices.len()..(indices.len() + children.len())).collect();
-            splats.set_children(parent, &new_children);
+            set(splats, edges, parent, indices.len()..indices.len() + children.len());
     
             for child in children {
                 indices.push(child);
@@ -486,7 +499,7 @@ pub fn chunk_tree_size<TA: TsplatArray>(splats: &mut TA, root: usize, logger: im
     }
 
     assert_eq!(indices.len(), splats.len());
-    splats.permute(&indices);
+    indices
 }
 
 pub fn chunk_tree_only_size<TA: TsplatArray>(splats: &mut TA, root: usize, _logger: impl Fn(&str)) {
