@@ -710,6 +710,11 @@ export class PointerControls {
 
     if (this.dualPress && this.rotating && this.sliding) {
       // We pressed both pointers at the same time, either pinching or sliding
+      // Two fingers don't rotate, so end any rotation the first one started
+      this.rotateVelocity.set(0, 0, 0);
+      // Fade the glide while the fingers are still. Motion below sets it anew.
+      this.moveVelocity.multiplyScalar(Math.exp(-deltaTime / this.moveInertia));
+
       const motion = [
         this.rotating.position.clone().sub(this.rotating.last),
         this.sliding.position.clone().sub(this.sliding.last),
