@@ -11,15 +11,6 @@ const stringReplacements = {
       "../../viewer/": "./viewer/",
     },
   },
-  "site/viewer/index.html": {
-    replacements: {
-      "../js/vendor/three/build/three.module.js":
-        "../examples/js/vendor/three/build/three.module.js",
-      "/examples/js/vendor/three/examples/jsm/":
-        "../examples/js/vendor/three/examples/jsm/",
-      "../../dist/spark.module.js": "../dist/spark.module.js",
-    },
-  },
   "site/docs/index.html": {
     replacements: {
       "../../examples/": "../examples/",
