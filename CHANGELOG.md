@@ -1,3 +1,39 @@
+## 2.5.0 (Dec 25, 2026)
+
+SOG v3 support + fixes and misc improvements.
+
+### Enhancements
+
+- Add support for SOG v3 (#506) (@mrxz)
+- Replace ruzstd with zrip for SPZ v4 ZSTD decompression. ZSTD decompression 3.2–3.7× faster. SPZ v4 loads 8–19% faster (#513) (@paddor)
+- Pack `SplatEditSdf` data on a single texture and re-use them between `SplatMeshes`. Encode and upload edit SDFs once per frame instead of once per SplatMesh (~36% shorter frames in a 200-mesh scene with animated lights) (fix #523) (#527) (@mrxz, @Vaelinn111)
+- Reintroduce float16 depth sorting via a new `sortPrecision` option (default 32) for faster CPU sorting (#510) (#mrxz)
+- Add `trimAccumulators` function to reclaim VRAM of oversized `SplatAccumulators` (#505) (@mrxz)
+- Decode SPZ v4 streams as their bytes arrive instead of waiting for the whole file, cutting peak memory and load time on large files (#524) (@paddor, @mrxz)
+- Generate types from `spark-rs` for `Packed-/ExtSplatsResult` (#508) (@mrxz)
+- Include .js file extension in relative import statements, enforce this using biome linter rule (fix #500) (#501) (@mrxz, @trackoor)
+- Use `renderer.state.pixelStorei/getParameter` if available instead of `WebGL2RenderingContext` equivalent methods to avoid overhead (#528) (@mrxz)
+- Improve docs (@hh-hang, @ankitgala007, @dmarcos)
+
+
+### Bug Fixes
+
+
+- Fix SH decoding for custom splat encodings during LoD generation. (#526) (@muli-93)
+- Fix encodeExtSh12Rgb reading degree-2 Spherical Harmonics (SH) coefficients from the wrong array offsets (#470) (@jesusluque)
+- Fix editor memory leak. Dispose SplatMesh and Box3Helper instances before removing them from the scene in editor example (#504) (@mrxz)
+- Use the right encoding for packed LoD splat data passed to the raycaster (#507) (@wanntime, @mrxz)
+- Fix getSplatFileType for Uint8Array views at a non-zero offset and for inputs shorter than 4 bytes (#529) (@suryacks)
+- Fix issue when `getBoundingBox()` returns an empty box for LoD-only and pushSplat-built SplatMeshes (#509) (@oyobbeb, @mrxz)
+- Fix inverted `ownsTimer` value in SparkRenderer. Regression introduced when switching to `THREE.Timer` (#538) (@mrxz, @jesusluque)
+- Fix stale splat ordering when a sort finishes before the ordering texture's first GPU upload: initialize the texture immediately and upload the latest sort result instead of the original data (fix #515) (#516) (@mrxz)
+- Decode SOG in chunks to avoid wasm32 OOM on large files (fix #490) (#491) (@n3ur0m4n, @mrxz)
+- Remove unnecessary error throw in `prepareProgramMaterial` because everything it could protect against had already been handled. (#471) (@jesusluque, @mrxz)
+- Reduces unnecessary memory allocations and data upload to the GPU. Use the number of active splats to calculate splat buffer (accumulator) size instead of total upper bound (#503) (@mrxz)
+- Handle when an LoD (level-of-detail) tree could end up with zero splats and still be valid: Final step of LoD generation or during LoD updates (#502) (@mrxz)
+
+ 
+
 ## 2.4.0 (Oct 19, 2026)
 
 Bug fixes and improvements
