@@ -76,6 +76,12 @@ pub trait TsplatArray {
     fn has_children(&self) -> bool;
     fn new_merged(&mut self, indices: &[usize], filter_size: f32) -> usize;
     fn set_children(&mut self, parent: usize, children: &[usize]);
+    /// Load a precomputed LOD tree (extended splat array + child edges),
+    /// replacing the current contents. Used by GPU-generated trees.
+    /// Returns the count of original (non-merged) splats.
+    fn load_lod_tree(&mut self, _path: &str) -> Result<usize, String> {
+        Err("--lod-tree unsupported for this splat array type".to_string())
+    }
     fn get_children(&self, parent: usize) -> SmallVec<[usize; 8]>;
     fn get_child_count_start(&self, index: usize) -> (usize, usize);
     fn clear_children(&mut self);
@@ -197,6 +203,42 @@ pub fn similarity_metric(a: &impl Tsplat, b: &impl Tsplat) -> f32 {
     let color_b = b.rgb();
     let color_delta2 = (color_a - color_b).length_squared();
 
+    let metric = spatial * (-color_delta2).exp();
+    if metric.is_nan() {
+        return 0.0;
+    }
+    metric
+}
+
+// Same as similarity_metric but takes prebuilt covariances — lets a caller
+// hoist the query splat's SymMat3 out of a neighbor-scan loop instead of
+// rebuilding it per candidate pair.
+pub fn similarity_metric_cov(
+    cov_a: &SymMat3, center_a: Vec3A, color_a: Vec3A,
+    cov_b: &SymMat3, center_b: Vec3A, color_b: Vec3A,
+) -> f32 {
+    let sigma = SymMat3::new_average(cov_a, cov_b);
+    let Some(inv) = sigma.inverse() else {
+        return 0.0;
+    };
+
+    let delta = center_b - center_a;
+    let quad = inv.xx() * delta.x * delta.x
+        + inv.yy() * delta.y * delta.y
+        + inv.zz() * delta.z * delta.z
+        + 2.0 * inv.xy() * delta.x * delta.y
+        + 2.0 * inv.xz() * delta.x * delta.z
+        + 2.0 * inv.yz() * delta.y * delta.z;
+    let term1 = 0.125 * quad;
+
+    let det_sigma = sigma.determinant();
+    let det_a = cov_a.determinant();
+    let det_b = cov_b.determinant();
+    let term2 = 0.5 * (det_sigma / (det_a * det_b).sqrt()).ln();
+
+    let spatial = (-(term1 + term2)).exp();
+
+    let color_delta2 = (color_a - color_b).length_squared();
     let metric = spatial * (-color_delta2).exp();
     if metric.is_nan() {
         return 0.0;

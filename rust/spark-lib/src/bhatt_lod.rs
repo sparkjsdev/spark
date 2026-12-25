@@ -5,7 +5,8 @@ use glam::I64Vec3;
 use ordered_float::OrderedFloat;
 use smallvec::{SmallVec, smallvec};
 
-use crate::tsplat::{Tsplat, TsplatArray};
+use crate::symmat3::SymMat3;
+use crate::tsplat::{similarity_metric_cov, Tsplat, TsplatArray};
 
 const MERGE_BASE: f32 = 2.0;
 
@@ -70,7 +71,15 @@ pub fn compute_lod_tree<TA: TsplatArray>(splats: &mut TA, lod_base: f32, logger:
                 continue;
             }
 
-            let grid = splats.get(index).grid(step);
+            // Extract owned copies up front so the immutable borrow drops
+            // before new_merged below needs &mut splats.
+            let (grid, cov_query, center_query, color_query) = {
+                let query = splats.get(index);
+                (query.grid(step),
+                 SymMat3::new_scale_quaternion(query.scales(), query.quaternion()),
+                 query.center(),
+                 query.rgb())
+            };
             grid_min_max = [grid_min_max[0].min(grid), grid_min_max[1].max(grid)];
 
             let mut best = (usize::MAX, -f32::INFINITY, I64Vec3::splat(i64::MAX));
@@ -82,7 +91,12 @@ pub fn compute_lod_tree<TA: TsplatArray>(splats: &mut TA, lod_base: f32, logger:
                         if let Some(neighbors) = cells.get(&g) {
                             for &neighbor in neighbors.iter() {
                                 if is_active[neighbor] && neighbor != index {
-                                    let metric = splats.similarity(index, neighbor);
+                                    let nb = splats.get(neighbor);
+                                    let cov_b = SymMat3::new_scale_quaternion(nb.scales(), nb.quaternion());
+                                    let metric = similarity_metric_cov(
+                                        &cov_query, center_query, color_query,
+                                        &cov_b, nb.center(), nb.rgb(),
+                                    );
                                     if metric > best.1 {
                                         best = (neighbor, metric, g);
                                     }
@@ -138,6 +152,14 @@ pub fn compute_lod_tree<TA: TsplatArray>(splats: &mut TA, lod_base: f32, logger:
         }
     }
 
+    finalize_lod_tree(splats, initial_len, lod_base, logger);
+}
+
+/// Post-merge LOD tree finalization: mark the output set (parents chosen
+/// over children by feature size), renumber children, and permute/truncate
+/// so index 0 is the root and only output nodes remain. Shared by the CPU
+/// merge loop and --lod-tree (GPU-computed) inputs.
+pub fn finalize_lod_tree<TA: TsplatArray>(splats: &mut TA, initial_len: usize, lod_base: f32, logger: impl Fn(&str)) {
     let root_index = splats.len() - 1;
     logger(&format!("Root index: {}", root_index));
     logger(&format!("Root splat: {:?}", splats.get(root_index)));
