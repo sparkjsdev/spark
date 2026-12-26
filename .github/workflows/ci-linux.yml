@@ -54,6 +54,17 @@ jobs:
       - name: Typecheck
         run: npm run types
 
+      - name: Check packed types without the local spark-rs dependency
+        run: |
+          npm run build:types
+          consumer=$(mktemp -d)
+          package=$(npm pack --silent --pack-destination "$consumer")
+          mkdir -p "$consumer/node_modules/@sparkjsdev/spark" "$consumer/node_modules/@types"
+          tar -xzf "$consumer/$package" -C "$consumer/node_modules/@sparkjsdev/spark" --strip-components=1
+          ln -s "$PWD/node_modules/@types/three" "$consumer/node_modules/@types/three"
+          cp test/consumer.ts "$consumer"
+          node_modules/.bin/tsc --ignoreConfig --noEmit --strict --target es2022 --module preserve "$consumer/consumer.ts"
+
       - name: Tests
         run: npm run test
 
