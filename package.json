@@ -21,7 +21,7 @@
     "build": "npm run build:production && npm run build:dev && npm run build:types",
     "build:dev": "vite build --mode dev",
     "build:production": "vite build --mode production",
-    "build:types": "tsc",
+    "build:types": "tsc && node scripts/bundle-wasm-types.js",
     "build:wasm": "node rust/build_wasm.js",
     "build:watch": "onchange 'src/**/*.{ts,glsl}' -- npm run build:dev",
     "build-lod": "cargo run --manifest-path rust/build-lod/Cargo.toml --release --",
