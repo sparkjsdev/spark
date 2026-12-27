@@ -1,15 +1,39 @@
-pub fn morton_coord16_to_index([x, y, z]: [u16; 3]) -> u64 {
-    fn expand3(x: u16) -> u64 {
-        let mut x = x as u64;
-        x = (x | x << 32) & 0x1f00000000ffff;
-        x = (x | x << 16) & 0x1f0000ff0000ff;
-        x = (x | x << 8) & 0x100f00f00f00f00f;
-        x = (x | x << 4) & 0x10c30c30c30c30c3;
-        x = (x | x << 2) & 0x1249249249249249;
-        x
+#[cfg(target_arch = "x86_64")]
+const MORTON3_MASK_21: u64 = 0x1249_2492_4924_9249;
+
+fn expand3_u16_scalar(x: u16) -> u64 {
+    let mut x = x as u64;
+    x = (x | x << 32) & 0x1f00000000ffff;
+    x = (x | x << 16) & 0x1f0000ff0000ff;
+    x = (x | x << 8) & 0x100f00f00f00f00f;
+    x = (x | x << 4) & 0x10c30c30c30c30c3;
+    x = (x | x << 2) & 0x1249249249249249;
+    x
+}
+
+fn morton_coord16_to_index_scalar([x, y, z]: [u16; 3]) -> u64 {
+    (expand3_u16_scalar(x) << 0) | (expand3_u16_scalar(y) << 1) | (expand3_u16_scalar(z) << 2)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "bmi2")]
+#[inline]
+unsafe fn morton_coord16_to_index_bmi2([x, y, z]: [u16; 3]) -> u64 {
+    use std::arch::x86_64::_pdep_u64;
+
+    _pdep_u64(x as u64, MORTON3_MASK_21)
+        | (_pdep_u64(y as u64, MORTON3_MASK_21) << 1)
+        | (_pdep_u64(z as u64, MORTON3_MASK_21) << 2)
+}
+
+pub fn morton_coord16_to_index(coords: [u16; 3]) -> u64 {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("bmi2") {
+        // SAFETY: runtime check confirmed BMI2 support on this CPU.
+        return unsafe { morton_coord16_to_index_bmi2(coords) };
     }
 
-    (expand3(x) << 0) | (expand3(y) << 1) | (expand3(z) << 2)
+    morton_coord16_to_index_scalar(coords)
 }
 
 fn expand3_21(x: u32) -> u64 {
@@ -24,7 +48,27 @@ fn expand3_21(x: u32) -> u64 {
     x
 }
 
-pub fn morton_coord24_to_index([x, y, z]: [u32; 3]) -> u128 {
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "bmi2")]
+#[inline]
+unsafe fn expand3_32_bmi2(x: u32) -> u128 {
+    use std::arch::x86_64::_pdep_u64;
+
+    // Preserve all 32 input bits (bits 0..20 and 21..31) to match both
+    // expand3_24 and expand3_32 for every u32 value.
+    let lo = _pdep_u64((x & 0x1f_ffff) as u64, MORTON3_MASK_21) as u128;
+    let hi = _pdep_u64((x >> 21) as u64, MORTON3_MASK_21) as u128;
+    lo | (hi << 63)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "bmi2")]
+#[inline]
+unsafe fn morton_coord32_to_index_bmi2([x, y, z]: [u32; 3]) -> u128 {
+    expand3_32_bmi2(x) | (expand3_32_bmi2(y) << 1) | (expand3_32_bmi2(z) << 2)
+}
+
+fn morton_coord24_to_index_scalar([x, y, z]: [u32; 3]) -> u128 {
     fn expand3_24(x: u32) -> u128 {
         let mut x = x as u128;
         x = (x | x << 64) & 0x3ff0000000000000000ffffffffu128;
@@ -39,7 +83,17 @@ pub fn morton_coord24_to_index([x, y, z]: [u32; 3]) -> u128 {
     (expand3_24(x) << 0) | (expand3_24(y) << 1) | (expand3_24(z) << 2)
 }
 
-pub fn morton_coord32_to_index([x, y, z]: [u32; 3]) -> u128 {
+pub fn morton_coord24_to_index(coords: [u32; 3]) -> u128 {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("bmi2") {
+        // SAFETY: runtime check confirmed BMI2 support on this CPU.
+        return unsafe { morton_coord32_to_index_bmi2(coords) };
+    }
+
+    morton_coord24_to_index_scalar(coords)
+}
+
+fn morton_coord32_to_index_scalar([x, y, z]: [u32; 3]) -> u128 {
     fn expand3_32(x: u32) -> u128 {
         // 32 input bits expand to 96 output bits (fits in u128).
         // We do this as two chunks:
@@ -53,7 +107,27 @@ pub fn morton_coord32_to_index([x, y, z]: [u32; 3]) -> u128 {
     (expand3_32(x) << 0) | (expand3_32(y) << 1) | (expand3_32(z) << 2)
 }
 
-pub fn morton_coord64_to_index([x, y, z]: [u64; 3]) -> [u64; 3] {
+pub fn morton_coord32_to_index(coords: [u32; 3]) -> u128 {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("bmi2") {
+        // SAFETY: runtime check confirmed BMI2 support on this CPU.
+        return unsafe { morton_coord32_to_index_bmi2(coords) };
+    }
+
+    morton_coord32_to_index_scalar(coords)
+}
+
+#[inline]
+fn shl_u192_le(a: [u64; 3], shift: u32) -> [u64; 3] {
+    match shift {
+        0 => a,
+        1 => [a[0] << 1, (a[1] << 1) | (a[0] >> 63), (a[2] << 1) | (a[1] >> 63)],
+        2 => [a[0] << 2, (a[1] << 2) | (a[0] >> 62), (a[2] << 2) | (a[1] >> 62)],
+        _ => unreachable!("only used for 0..=2 bit shifts"),
+    }
+}
+
+fn morton_coord64_to_index_scalar([x, y, z]: [u64; 3]) -> [u64; 3] {
     // Output is a 192-bit Morton index stored as little-endian limbs:
     // out[0] holds bits 0..63, out[1] holds bits 64..127, out[2] holds bits 128..191.
 
@@ -88,15 +162,6 @@ pub fn morton_coord64_to_index([x, y, z]: [u64; 3]) -> [u64; 3] {
         out
     }
 
-    fn shl_u192_le(a: [u64; 3], shift: u32) -> [u64; 3] {
-        match shift {
-            0 => a,
-            1 => [a[0] << 1, (a[1] << 1) | (a[0] >> 63), (a[2] << 1) | (a[1] >> 63)],
-            2 => [a[0] << 2, (a[1] << 2) | (a[0] >> 62), (a[2] << 2) | (a[1] >> 62)],
-            _ => unreachable!("only used for 0..=2 bit shifts"),
-        }
-    }
-
     let ex = expand3_64_le(x);
     let ey = expand3_64_le(y);
     let ez = expand3_64_le(z);
@@ -106,6 +171,45 @@ pub fn morton_coord64_to_index([x, y, z]: [u64; 3]) -> [u64; 3] {
     let ez = shl_u192_le(ez, 2);
 
     [ex[0] | ey[0] | ez[0], ex[1] | ey[1] | ez[1], ex[2] | ey[2] | ez[2]]
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "bmi2")]
+#[inline]
+unsafe fn expand3_64_le_bmi2(x: u64) -> [u64; 3] {
+    use std::arch::x86_64::_pdep_u64;
+
+    let c0 = _pdep_u64(x & 0x1f_ffff, MORTON3_MASK_21);
+    let c1 = _pdep_u64((x >> 21) & 0x1f_ffff, MORTON3_MASK_21);
+    let c2 = _pdep_u64((x >> 42) & 0x1f_ffff, MORTON3_MASK_21);
+    let c3 = x >> 63;
+
+    [
+        c0 | (c1 << 63),
+        (c1 >> 1) | (c2 << 62),
+        (c2 >> 2) | (c3 << 61),
+    ]
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "bmi2")]
+#[inline]
+unsafe fn morton_coord64_to_index_bmi2([x, y, z]: [u64; 3]) -> [u64; 3] {
+    let ex = expand3_64_le_bmi2(x);
+    let ey = shl_u192_le(expand3_64_le_bmi2(y), 1);
+    let ez = shl_u192_le(expand3_64_le_bmi2(z), 2);
+
+    [ex[0] | ey[0] | ez[0], ex[1] | ey[1] | ez[1], ex[2] | ey[2] | ez[2]]
+}
+
+pub fn morton_coord64_to_index(coords: [u64; 3]) -> [u64; 3] {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("bmi2") {
+        // SAFETY: runtime check confirmed BMI2 support on this CPU.
+        return unsafe { morton_coord64_to_index_bmi2(coords) };
+    }
+
+    morton_coord64_to_index_scalar(coords)
 }
 
 #[cfg(test)]
@@ -286,6 +390,91 @@ mod tests {
         ];
         for &c in cases64 {
             assert_eq!(morton_coord64_to_index(c), morton_coord64_to_index_table(c), "case64={:?}", c);
+        }
+    }
+
+    #[test]
+    fn morton_scalar_and_bmi2_match_across_boundaries_and_random() {
+        fn ref_u128([x, y, z]: [u32; 3]) -> u128 {
+            let mut out = 0u128;
+            for bit in 0..32u32 {
+                out |= (((x >> bit) & 1) as u128) << (3 * bit);
+                out |= (((y >> bit) & 1) as u128) << (3 * bit + 1);
+                out |= (((z >> bit) & 1) as u128) << (3 * bit + 2);
+            }
+            out
+        }
+
+        // Single-bit sweeps across every coordinate position and axis.
+        for bit in 0..16u32 {
+            let v = 1u16 << bit;
+            for c in [[v, 0, 0], [0, v, 0], [0, 0, v], [v, v, v]] {
+                let want = ref_u128(c.map(|w| w as u32)) as u64;
+                assert_eq!(morton_coord16_to_index_scalar(c), want, "s16 {c:?}");
+                assert_eq!(morton_coord16_to_index(c), want, "d16 {c:?}");
+            }
+        }
+        for bit in 0..32u32 {
+            let v = 1u32 << bit;
+            for c in [[v, 0, 0], [0, v, 0], [0, 0, v], [v, v, v]] {
+                let want = ref_u128(c);
+                assert_eq!(morton_coord24_to_index_scalar(c), want, "s24 {c:?}");
+                assert_eq!(morton_coord24_to_index(c), want, "d24 {c:?}");
+                assert_eq!(morton_coord32_to_index_scalar(c), want, "s32 {c:?}");
+                assert_eq!(morton_coord32_to_index(c), want, "d32 {c:?}");
+            }
+        }
+        for bit in 0..64u32 {
+            let v = 1u64 << bit;
+            for c in [[v, 0, 0], [0, v, 0], [0, 0, v], [v, v, v]] {
+                let want = morton_coord64_to_index_table(c);
+                assert_eq!(morton_coord64_to_index_scalar(c), want, "s64 {c:?}");
+                assert_eq!(morton_coord64_to_index(c), want, "d64 {c:?}");
+            }
+        }
+
+        // All-ones and high-bit stress values, including u32 inputs >= 2^24.
+        for c in [[u16::MAX, u16::MAX, u16::MAX], [u16::MAX, 0, u16::MAX]] {
+            assert_eq!(morton_coord16_to_index(c), morton_coord16_to_index_scalar(c));
+        }
+        for c in [
+            [u32::MAX, u32::MAX, u32::MAX],
+            [0x0100_0000, 0x0200_0000, 0x8000_0000],
+            [0x001f_ffff, 0x0020_0000, 0x003f_ffff],
+        ] {
+            let want = ref_u128(c);
+            assert_eq!(morton_coord24_to_index(c), want);
+            assert_eq!(morton_coord24_to_index_scalar(c), want);
+            assert_eq!(morton_coord32_to_index(c), want);
+            assert_eq!(morton_coord32_to_index_scalar(c), want);
+        }
+        for c in [[u64::MAX, u64::MAX, u64::MAX], [0x001f_ffff_0000_0000, 0x0000_03ff_ffff_ffff, u64::MAX]] {
+            let want = morton_coord64_to_index_table(c);
+            assert_eq!(morton_coord64_to_index(c), want);
+            assert_eq!(morton_coord64_to_index_scalar(c), want);
+        }
+
+        // Deterministic xorshift64 fuzz across 1024 triples per width.
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for _ in 0..1024 {
+            let c16 = [next() as u16, next() as u16, next() as u16];
+            assert_eq!(morton_coord16_to_index(c16), morton_coord16_to_index_scalar(c16));
+
+            let c32 = [next() as u32, next() as u32, next() as u32];
+            let want32 = ref_u128(c32);
+            assert_eq!(morton_coord24_to_index(c32), want32);
+            assert_eq!(morton_coord24_to_index_scalar(c32), want32);
+            assert_eq!(morton_coord32_to_index(c32), want32);
+            assert_eq!(morton_coord32_to_index_scalar(c32), want32);
+
+            let c64 = [next(), next(), next()];
+            assert_eq!(morton_coord64_to_index(c64), morton_coord64_to_index_scalar(c64));
         }
     }
 }
