@@ -553,6 +553,15 @@ export class PointerControls {
     this.rotateVelocity = new THREE.Vector3();
     this.moveVelocity = new THREE.Vector3();
 
+    const capturePointer = (pointerId: number) => {
+      // Capture the pointer so events continue to be delivered even if it leaves the canvas.
+      try {
+        canvas.setPointerCapture(pointerId);
+      } catch {
+        // Refused while the pointer is locked, or about to be. The press still counts.
+      }
+    };
+
     canvas.addEventListener("pointerdown", (event: PointerEvent) => {
       const position = this.getPointerPosition(event);
       const initial = position.clone();
@@ -575,8 +584,7 @@ export class PointerControls {
       if (isRotate) {
         this.rotating = { initial, last, position, pointerId, timeStamp };
         this.lastDown = this.rotating;
-        // Capture the pointer so events continue to be delivered even if it leaves the canvas.
-        canvas.setPointerCapture(event.pointerId);
+        capturePointer(event.pointerId);
 
         this.dualPress = false;
       } else if (!this.sliding) {
@@ -592,8 +600,7 @@ export class PointerControls {
           timeStamp,
         };
         this.lastDown = this.sliding;
-        // Capture the pointer so events continue to be delivered even if it leaves the canvas.
-        canvas.setPointerCapture(event.pointerId);
+        capturePointer(event.pointerId);
 
         // Check if we pressed both pointers at roughly the same time
         this.dualPress =
