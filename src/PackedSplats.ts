@@ -605,6 +605,7 @@ export class PackedSplats implements SplatSource {
       color.r,
       color.g,
       color.b,
+      this.splatEncoding,
     );
     this.numSplats = Math.max(this.numSplats, index + 1);
   }
@@ -636,6 +637,7 @@ export class PackedSplats implements SplatSource {
       color.r,
       color.g,
       color.b,
+      this.splatEncoding,
     );
     ++this.numSplats;
   }
