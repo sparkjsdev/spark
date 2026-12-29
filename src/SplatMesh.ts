@@ -521,9 +521,9 @@ export class SplatMesh extends SplatGenerator {
           nonLod,
           lodAbove,
         });
-        await this.extSplats.initialized;
-        this.splats = this.extSplats;
       }
+      await this.extSplats.initialized;
+      this.splats = this.extSplats;
     }
 
     if (this.splats) {
