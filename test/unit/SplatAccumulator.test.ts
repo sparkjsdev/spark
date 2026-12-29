@@ -592,4 +592,43 @@ test.describe("global and local SplatEdit updates", () => {
       expect.arrayContaining([splatEditSdf, indirectSplatEditSdf]),
     );
   });
+
+  test("editFilter excludes a global SplatEdit from one SplatMesh only", () => {
+    const { scene, prepareGenerate } = setup();
+
+    const timeOfDay = new SplatEdit();
+    const eyeLight = new SplatEdit();
+    scene.add(timeOfDay);
+    scene.add(eyeLight);
+
+    const dust = new SplatMesh({
+      editFilter: (edit) => edit !== eyeLight,
+    });
+    scene.add(dust);
+
+    const other = new SplatMesh();
+    scene.add(other);
+
+    prepareGenerate();
+    expect(dust.rgbaDisplaceEdits?.numEdits).toBe(1);
+    expect(other.rgbaDisplaceEdits?.numEdits).toBe(2);
+  });
+
+  test("editFilter leaves local SplatEdits alone and can be cleared", () => {
+    const { scene, prepareGenerate } = setup();
+
+    const splatMesh = new SplatMesh();
+    splatMesh.add(new SplatEdit());
+    scene.add(splatMesh);
+
+    scene.add(new SplatEdit());
+
+    splatMesh.editFilter = () => false;
+    prepareGenerate();
+    expect(splatMesh.rgbaDisplaceEdits?.numEdits).toBe(1);
+
+    splatMesh.editFilter = null;
+    prepareGenerate();
+    expect(splatMesh.rgbaDisplaceEdits?.numEdits).toBe(2);
+  });
 });
