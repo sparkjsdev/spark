@@ -91,6 +91,10 @@ export type SplatMeshOptions = {
   onLoad?: (mesh: SplatMesh) => Promise<void> | void;
   // Controls whether SplatEdits have any effect on this mesh. (default: true)
   editable?: boolean;
+  // Optional filter applied to global SplatEdits only. Return false to leave
+  // that edit out of this mesh. Local SplatEdits and the `edits` property are
+  // not filtered. (default: null, apply all global edits)
+  editFilter?: ((edit: SplatEdit) => boolean) | null;
   // Controls whether SplatMesh participates in Three.js raycasting (default: true)
   raycastable?: boolean;
   // Minimum opacity for raycasting splats. (default: 0.2)
@@ -289,6 +293,10 @@ export class SplatMesh extends SplatGenerator {
   // children in the scene graph will be added automatically. (default: null)
   edits: SplatEdit[] | null = null;
   editable: boolean;
+  // Optional filter applied to global SplatEdits only. Return false to leave
+  // that edit out of this mesh. Local SplatEdits and the `edits` property are
+  // not filtered. (default: null)
+  editFilter: ((edit: SplatEdit) => boolean) | null = null;
   raycastable: boolean;
   minRaycastOpacity: number;
   raycastIndices?: { numSplats: number; indices: Uint32Array };
@@ -367,6 +375,7 @@ export class SplatMesh extends SplatGenerator {
     }
 
     this.editable = options.editable ?? true;
+    this.editFilter = options.editFilter ?? null;
     this.raycastable = options.raycastable ?? true;
     this.minRaycastOpacity = options.minRaycastOpacity ?? 0.2;
     this.onFrame = options.onFrame;
@@ -967,8 +976,11 @@ export class SplatMesh extends SplatGenerator {
       updated = true;
     }
 
+    const editFilter = this.editFilter;
     const edits = this.editable
-      ? (localEdits.get(this) ?? []).concat(globalEdits)
+      ? (localEdits.get(this) ?? []).concat(
+          editFilter ? globalEdits.filter(editFilter) : globalEdits,
+        )
       : [];
     if (edits.length) {
       // Edits are in effect

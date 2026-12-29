@@ -34,6 +34,8 @@ const splats = new SplatMesh({
   onLoad?: (mesh: SplatMesh) => Promise<void> | void;
   // Toggle controls whether SplatEdits have an effect, default true
   editable?: boolean;
+  // Filter applied to global SplatEdits only; return false to skip that edit
+  editFilter?: ((edit: SplatEdit) => boolean) | null;
   // Controls whether SplatMesh participates in Three.js raycasting (default: true)
   raycastable?: boolean;
   // Minimum opacity for raycasting splats. (default: 0.2)
@@ -97,6 +99,7 @@ Constructor callbacks include `constructSplats` (procedural creation), `onProgre
 | **onProgress** | `(event: ProgressEvent) => void` callback fired while downloading/decoding/initializing. (default: `undefined`) |
 | **onLoad** | `(mesh: SplatMesh) => Promise<void> | void` callback fired when initialization is complete. (default: `undefined`) |
 | **editable** | `boolean` toggle controlling whether `SplatEdit`s have any effect on this mesh. (default: `true`) |
+| **editFilter** | `((edit: SplatEdit) => boolean) | null` optional filter applied to global `SplatEdit`s only. Return `false` to leave that edit out of this mesh. Local `SplatEdit` children and the `edits` property are not filtered. (default: `null`, apply all global edits) |
 | **raycastable** | `boolean` controls whether this `SplatMesh` participates in Three.js raycasting. (default: `true`) |
 | **minRaycastOpacity** | `number` minimum opacity for raycasting splats. (default: `0.2`) |
 | **onFrame** | `({ mesh, time, deltaTime }) => void` per-frame callback for dynamic updates. Call `mesh.updateVersion()` when changes require splat re-generation. (default: `undefined`) |
@@ -120,7 +123,7 @@ Constructor callbacks include `constructSplats` (procedural creation), `onProgre
 
 ## Instance properties
 
-The constructor argument options `packedSplats`, `editable`, `onFrame`, `objectModifiers`, and `worldModifiers` can be modified directly on the `SplatMesh`.
+The constructor argument options `packedSplats`, `editable`, `editFilter`, `onFrame`, `objectModifiers`, and `worldModifiers` can be modified directly on the `SplatMesh`.
 
 If you modify `packedSplats` you should set `splatMesh.packedSplats.needsUpdate = true` to signal to THREE.js that it should re-upload the data to the underlying texture. Use this sparingly with objects with lower splat counts as it requires a CPU-GPU data transfer for each frame. Thousands to tens of thousands of splats is reasonable. (See `hands.ts` for an example of rendering "splat hands" in WebXR using this technique.)
 
@@ -140,6 +143,7 @@ Additional properties on a `SplatMesh` instance:
 | **enableWorldToView** | Set to `true` to have `context.worldToView` updated each frame. (default: `false`)
 | **skinning**      | Optional `SplatSkinning` instance for animating splats with dual-quaternion skeletal animation. (default: `null`)
 | **edits**         | Optional list of `SplatEdit`s to apply to the mesh. If `null`, any `SplatEdit` children in the scene graph will be added automatically. (default: `null`)
+| **editFilter**    | Optional `(edit: SplatEdit) => boolean` filter applied to global `SplatEdit`s only. Return `false` to leave that edit out of this mesh. (default: `null`, apply all global edits)
 | **splatRgba**     | Optional `RgbaArray` to overwrite splat RGBA values with custom values. Useful for "baking" RGB and opacity edits into the `SplatMesh`. (default: `null`)
 | **maxSh**         | Maximum Spherical Harmonics level to use. Spark supports up to SH3. Call `updateGenerator()` after changing. (default: `3`)
 
