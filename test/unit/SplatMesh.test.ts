@@ -43,6 +43,41 @@ describe("SplatMesh credentials", () => {
   });
 });
 
+describe("SplatMesh.initialized", () => {
+  const sources = [
+    ["PackedSplats", PackedSplats, "packedSplats"],
+    ["ExtSplats", ExtSplats, "extSplats"],
+  ] as const;
+
+  test.each(sources)(
+    "waits for a %s that is still loading",
+    async (_, Splats, option) => {
+      let finishLoading = () => {};
+      const loading = new Promise<void>((resolve) => {
+        finishLoading = resolve;
+      });
+      const splats = new Splats({ construct: () => loading });
+      const mesh = new SplatMesh({ [option]: splats });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(mesh.isInitialized).toBe(false);
+
+      finishLoading();
+      await mesh.initialized;
+      expect(splats.isInitialized).toBe(true);
+    },
+  );
+
+  test.each(sources)(
+    "rejects when a %s fails to load",
+    async (_, Splats, option) => {
+      const error = new Error("Not found");
+      const splats = new Splats({ construct: () => Promise.reject(error) });
+      const mesh = new SplatMesh({ [option]: splats });
+      await expect(mesh.initialized).rejects.toBe(error);
+    },
+  );
+});
+
 describe("SplatMesh.getBoundingBox", () => {
   test.each([
     ["PackedSplats", PackedSplats, "packedSplats"],
